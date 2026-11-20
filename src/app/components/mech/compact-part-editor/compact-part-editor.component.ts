@@ -1,7 +1,7 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CompactFamily, CompactPartService, CompactPreview, CompactRecipe, parseCompactRecipe } from '@services/mech/compact-part.service';
+import { CompactFamily, CompactPartService, CompactPreview, CompactRecipe, parseCompactRecipe, verifyGeneratedPart } from '@services/mech/compact-part.service';
 import { SimSpaceRendererFactory } from '@services/sim-space/sim-space-renderer-factory.service';
 import { SimSpaceRenderer } from '@services/sim-space/sim-space-renderer.interface';
 import { MathShapeGeometryLibraryService } from '@services/sim-space-3d/math-shape-geometry-library.service';
@@ -10,7 +10,12 @@ import { MathShapeGeometryLibraryService } from '@services/sim-space-3d/math-sha
   standalone: true, selector: 'compact-part-editor', imports: [CommonModule, FormsModule],
   templateUrl: './compact-part-editor.component.html', styleUrls: ['./compact-part-editor.component.scss'],
 })
-export class CompactPartEditorComponent implements OnInit, AfterViewInit, OnDestroy {
+export class CompactPartEditorComponent implements OnInit, OnChanges, AfterViewInit, OnDestroy {
+  @Input() initialFamily = '';
+  @Input() initialRecipe?: CompactRecipe;
+  @Input() familyLocked = false;
+  @Input() embedded = false;
+  generating = false; generationMessage = ''; generationError = '';
   @ViewChild('previewHost', { static: true }) previewHost!: ElementRef<HTMLElement>;
   families: CompactFamily[] = []; family?: CompactFamily; recipe?: CompactRecipe;
   preview?: CompactPreview; loading = true; busy = false; error = ''; renderError = ''; importText = '';
@@ -26,9 +31,24 @@ export class CompactPartEditorComponent implements OnInit, AfterViewInit, OnDest
   async ngOnInit(): Promise<void> {
     try {
       this.families = await this.service.families();
-      if (!this.destroyed && this.families.length) this.selectFamily(this.families[0].id);
+      if (!this.destroyed && this.families.length) this.applyInitial();
     } catch (error) { if (!this.destroyed) this.error = this.message(error); }
     finally { this.loading = false; }
+  }
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!this.loading && (changes['initialRecipe'] || changes['initialFamily'])) this.applyInitial();
+  }
+  private applyInitial(): void {
+    if (this.initialRecipe) {
+      try { this.loadRecipe(parseCompactRecipe(JSON.stringify(this.initialRecipe), this.families)); }
+      catch (error) { this.recipe = undefined; this.family = undefined; this.changed(); this.error = this.message(error); }
+    } else this.selectFamily(this.initialFamily || this.families[0]?.id || '');
+  }
+  private loadRecipe(recipe: CompactRecipe): void {
+    if (this.familyLocked && this.initialFamily && recipe.family !== this.initialFamily) throw new Error('This page accepts only its selected generator family.');
+    this.recipe = recipe; this.family = this.families.find(f => f.id === recipe.family);
+    this.nextHole = 1; this.issuedHoleIds = new Set(recipe.features.map(f => f.id));
+    this.changed();
   }
   async ngAfterViewInit(): Promise<void> {
     try {
@@ -61,6 +81,7 @@ export class CompactPartEditorComponent implements OnInit, AfterViewInit, OnDest
   changed(): void {
     const generation = ++this.generation;
     clearTimeout(this.timer); this.preview = undefined; this.error = ''; this.busy = false;
+    this.generationMessage = ''; this.generationError = '';
     this.clearRendered();
     if (!this.recipe) return;
     this.busy = true;
@@ -80,9 +101,7 @@ export class CompactPartEditorComponent implements OnInit, AfterViewInit, OnDest
   importRecipe(): void {
     try {
       const recipe = parseCompactRecipe(this.importText, this.families);
-      this.recipe = recipe; this.family = this.families.find(f => f.id === recipe.family);
-      this.nextHole = 1; this.issuedHoleIds = new Set(recipe.features.map(f => f.id));
-      this.changed();
+      this.loadRecipe(recipe);
     } catch (error) { this.error = this.message(error); }
   }
   download(): void {
@@ -91,6 +110,24 @@ export class CompactPartEditorComponent implements OnInit, AfterViewInit, OnDest
     const url = URL.createObjectURL(blob); const link = document.createElement('a');
     link.href = url; link.download = `${this.preview.recipe.family}.json`; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+  async generateFreeCAD(): Promise<void> {
+    if (!this.preview || this.busy || this.generating) return;
+    const revision = this.preview.revision; const generation = this.generation;
+    const recipe = JSON.parse(JSON.stringify(this.preview.recipe));
+    this.generating = true; this.generationMessage = ''; this.generationError = '';
+    try {
+      const result = await this.service.generate(recipe);
+      if (generation !== this.generation || this.destroyed) return;
+      const bytes = await verifyGeneratedPart(result, revision);
+      if (generation !== this.generation || this.destroyed || this.preview?.revision !== revision) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: result.contentType }));
+      const link = document.createElement('a'); link.href = url; link.download = result.filename; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      this.generationMessage = 'FreeCAD file downloaded. Native save/reopen passed; source equivalence and physical suitability are not checked.';
+    } catch (error) {
+      if (generation === this.generation && !this.destroyed) this.generationError = this.message(error);
+    } finally { if (!this.destroyed) this.generating = false; }
   }
   ngOnDestroy(): void {
     this.destroyed = true; ++this.generation; clearTimeout(this.timer);

@@ -1,11 +1,12 @@
-<main>
-  <h1>Customize a part</h1>
+<section class="editor-page">
+  <h1 *ngIf="!embedded">Customize a part</h1>
+  <h2 *ngIf="embedded">Customize this definition</h2>
   <p>Adjust dimensions and named holes, preview the shape, and download its compact definition.</p>
   <p *ngIf="loading" role="status">Loading part families…</p>
   <div class="editor-layout">
     <section aria-label="Part configuration">
       <label>Part family
-        <select [ngModel]="family?.id" (ngModelChange)="selectFamily($event)" [disabled]="loading">
+        <select [ngModel]="family?.id" (ngModelChange)="selectFamily($event)" [disabled]="loading || familyLocked">
           <option *ngFor="let item of families" [value]="item.id">{{ item.title }}</option>
         </select>
       </label>
@@ -32,6 +33,10 @@
       <p *ngIf="error" role="alert" class="message">{{ error }}</p>
       <p *ngIf="busy" role="status">Updating preview…</p>
       <button type="button" (click)="download()" [disabled]="!preview || busy">Download compact JSON</button>
+      <button type="button" (click)="generateFreeCAD()" [disabled]="!preview || busy || generating">{{ generating ? 'Generating FreeCAD…' : 'Generate FreeCAD' }}</button>
+      <p *ngIf="generating" role="status">The CAD worker is generating the validated definition. Editing now will discard this result.</p>
+      <p *ngIf="generationMessage" role="status">{{ generationMessage }}</p>
+      <p *ngIf="generationError" role="alert">{{ generationError }}</p>
       <details>
         <summary>Import compact JSON</summary>
         <label>Recipe JSON<textarea [(ngModel)]="importText" rows="8" maxlength="65536"></textarea></label>
@@ -49,4 +54,4 @@
       <p>Changes remain a local draft. Download the definition to keep it; this page does not save a catalog part.</p>
     </section>
   </div>
-</main>
+</section>

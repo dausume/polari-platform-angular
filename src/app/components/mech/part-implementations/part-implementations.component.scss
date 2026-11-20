@@ -1,0 +1,15 @@
+:host { display: block; color: var(--text-primary); background: var(--surface-primary); }
+main { padding: 1.5rem; max-width: 100rem; margin: auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+article { padding: 1rem; border: 1px solid var(--border-color); border-radius: .5rem; min-width: 0; }
+.implementation, .evidence { border-top: 1px solid var(--border-color); padding: .5rem 0; }
+.revision, dd { overflow-wrap: anywhere; }
+.revision { font-size: .8rem; }
+dt { font-weight: 600; } dd { margin: .2rem 0 .7rem; }
+pre { overflow: auto; max-height: 20rem; font-size: .85rem; }
+button { font: inherit; padding: .45rem .7rem; margin: .3rem; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .6rem; border: 1px solid var(--border-color); }
+.changed { font-weight: 700; background: var(--surface-secondary); color: var(--text-primary); }
+@media (max-width: 800px) { main { padding: 1rem; } }

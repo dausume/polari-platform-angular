@@ -20,6 +20,29 @@ export interface CompactPreview {
   verification: { status: string; scope: string }; preview_only: boolean; preview_warnings?: string[];
 }
 
+export interface GeneratedPart {
+  ok: boolean; format: string; filename: string; contentType: string; contentBase64: string;
+  sha256: string; geometry_revision: string; plan_sha256: string;
+  verification: { status: string; scope: string; source_equivalence_checked: boolean; physical_qualification: boolean };
+}
+
+/** The backend checks native FCStd contents; the client checks identity and transfer integrity. */
+export async function verifyGeneratedPart(result: GeneratedPart, revision: string): Promise<Uint8Array> {
+  if (!result?.ok || result.format !== 'fcstd' || result.geometry_revision !== revision ||
+      result.filename !== `compact-${revision}.FCStd` || result.contentType !== 'application/octet-stream' ||
+      result.verification?.status !== 'roundtrip-passed' || !/^[a-f0-9]{64}$/.test(result.sha256) ||
+      typeof result.contentBase64 !== 'string' || result.contentBase64.length > 90_000_000) {
+    throw new Error('Generated file does not match the current validated part.');
+  }
+  const decoded = atob(result.contentBase64);
+  if (decoded.length < 4 || decoded.slice(0, 2) !== 'PK') throw new Error('Generated file is not a FreeCAD archive.');
+  const bytes = Uint8Array.from(decoded, c => c.charCodeAt(0));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+  if (actual !== result.sha256) throw new Error('Generated file checksum mismatch.');
+  return bytes;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CompactPartService {
   constructor(private http: HttpClient, private config: RuntimeConfigService) {}
@@ -32,6 +55,9 @@ export class CompactPartService {
     const response = await firstValueFrom(this.http.post<CompactPreview>(this.url('preview'), { recipe, resolution: 24 }));
     if (!response.ok) throw new Error('Part preview was refused.');
     return response;
+  }
+  async generate(recipe: CompactRecipe): Promise<GeneratedPart> {
+    return firstValueFrom(this.http.post<GeneratedPart>(this.url('generate'), { recipe }));
   }
   private url(action: string): string { return `${this.config.getBackendBaseUrl()}/api/mech/parametric/${action}`; }
 }

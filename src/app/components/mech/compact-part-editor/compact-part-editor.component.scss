@@ -1,5 +1,5 @@
 :host { display: block; color: var(--text-primary); background: var(--surface-primary); }
-main { padding: 1.5rem; max-width: 90rem; margin: auto; }
+.editor-page { padding: 1.5rem; max-width: 90rem; margin: auto; }
 .editor-layout { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: 1.5rem; }
 section { min-width: 0; }
 label { display: flex; flex-direction: column; gap: .3rem; margin: .8rem 0; }
@@ -12,4 +12,4 @@ fieldset { border: 1px solid var(--border-color); min-width: 0; }
 .revision { overflow-wrap: anywhere; font-size: .8rem; }
 .message { font-weight: 600; }
 details { margin-top: 1rem; }
-@media (max-width: 800px) { .editor-layout { grid-template-columns: minmax(0, 1fr); } main { padding: 1rem; } }
+@media (max-width: 800px) { .editor-layout { grid-template-columns: minmax(0, 1fr); } .editor-page { padding: 1rem; } }

@@ -34,7 +34,7 @@ import {
             with their bound positions + visuals. (3D arrives in Phase 2.)
           </p>
         </div>
-        <a mat-stroked-button routerLink="/parts/customize">Customize a part</a>
+        <a mat-stroked-button routerLink="/parts">Parts and generators</a>
         <button mat-stroked-button (click)="load(true)" [disabled]="loading">
           <mat-icon>refresh</mat-icon> Refresh
         </button>

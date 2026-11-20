@@ -64,3 +64,31 @@ describe('compact part editor', () => {
     editor.ngOnDestroy(); finish(result('late')); tick(); expect(editor.preview).toBeUndefined();
   }));
 });
+
+describe('FreeCAD generation identity', () => {
+  it('does not download a generation completed after parameters change', fakeAsync(() => {
+    let finish!: (p: any) => void;
+    const service = { generate: () => new Promise<any>(resolve => finish = resolve) };
+    const editor = new CompactPartEditorComponent(service as any, {} as any, {} as any);
+    editor.families = [family]; editor.recipe = JSON.parse(JSON.stringify(family.default));
+    editor.preview = result('old'); const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    void editor.generateFreeCAD(); editor.recipe!.parameters.thickness_mm = 3; editor.changed();
+    finish({ ok: true, geometry_revision: 'old' }); tick();
+    expect(click).not.toHaveBeenCalled(); expect(editor.preview).toBeUndefined();
+    editor.ngOnDestroy();
+  }));
+  it('reports an unavailable CAD worker without claiming a saved file', fakeAsync(() => {
+    const service = { generate: () => Promise.reject({ status: 503, error: { error: 'CAD worker unavailable' } }) };
+    const editor = new CompactPartEditorComponent(service as any, {} as any, {} as any);
+    editor.preview = result('current'); void editor.generateFreeCAD(); tick();
+    expect(editor.generationError).toContain('CAD worker unavailable');
+    expect(editor.generationMessage).toBe(''); expect(editor.generating).toBeFalse(); editor.ngOnDestroy();
+  }));
+  it('keeps a generator page within its selected family when importing', () => {
+    const editor = new CompactPartEditorComponent({} as any, {} as any, {} as any);
+    editor.families = [family]; editor.initialFamily = 'solid-round-rod'; editor.familyLocked = true;
+    editor.importText = JSON.stringify(family.default); editor.importRecipe();
+    expect(editor.error).toContain('selected generator family'); expect(editor.recipe).toBeUndefined();
+    editor.ngOnDestroy();
+  });
+});

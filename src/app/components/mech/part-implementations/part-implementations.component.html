@@ -1,0 +1,76 @@
+<main>
+  <nav aria-label="Part navigation"><a routerLink="/parts">Parts</a> · <a routerLink="/parts/customize">Customize a new part</a></nav>
+  <h1>{{ mode === 'generator' ? (family?.title || selectedFamily) + ' generator' : mode === 'part' ? (group?.name || 'Part implementations') : 'Parts and implementations' }}</h1>
+  <p>Keep source CAD, compact recipes and generated CAD together under one named part. Comparison reports cover the listed definitions and parameter values; they do not prove equivalence for every possible input.</p>
+  <p *ngIf="loading" role="status">Loading implementations…</p>
+  <p *ngIf="error" role="alert">{{ error }}</p>
+  <p *ngIf="familyError" role="alert">{{ familyError }}</p>
+  <p *ngIf="!loading && !error && !configured">No implementation collection is configured on this backend.</p>
+  <p *ngIf="!loading && mode === 'part' && !group && !error">This part is not in the configured collection.</p>
+
+  <section *ngIf="mode === 'overview' && families.length" aria-label="Generators">
+    <h2>Generators</h2>
+    <div class="cards">
+      <article *ngFor="let item of families">
+        <h3><a [routerLink]="['/parts/generators', item.id]">{{ item.title }}</a></h3>
+        <p>{{ item.frame }}</p><p>{{ item.qualification }}</p>
+      </article>
+    </div>
+  </section>
+
+  <section *ngIf="visibleGroups.length" aria-label="Named parts">
+    <h2>{{ mode === 'generator' ? 'Parts using this generator' : 'Named parts' }}</h2>
+    <div class="cards">
+      <article *ngFor="let item of visibleGroups">
+        <h3><a [routerLink]="['/parts/implementations', item.id]">{{ item.name }}</a></h3>
+        <p>{{ summary(item) }}</p>
+        <p *ngIf="item.catalog_scope === 'reference-fixture'"><strong>Reference fixture</strong> — this is a checked example, not vendor-authored source CAD.</p>
+        <dl>
+          <ng-container *ngIf="item.family_ref"><dt>Family</dt><dd>{{ item.family_ref }}</dd></ng-container>
+          <ng-container *ngIf="item.variant_ref"><dt>Variant</dt><dd>{{ item.variant_ref }}</dd></ng-container>
+          <ng-container *ngIf="item.component_ref"><dt>Component</dt><dd>{{ item.component_ref }}</dd></ng-container>
+        </dl>
+        <section *ngFor="let node of item.implementations" class="implementation">
+          <h4>{{ node.label }}</h4><p>{{ implementationLabel(node) }} · {{ node.units }} · {{ node.coverage }}</p>
+          <p *ngIf="node.recipe">{{ reproductionLabel(item, node.id) }}. This status applies to the stored example, not subsequent edits.</p>
+          <p class="revision">Revision: {{ node.revision }}</p>
+          <a *ngIf="node.recipe" [routerLink]="['/parts/generators', node.recipe.family]">Open generator</a>
+          <button *ngIf="node.download_url && node.asset" type="button" (click)="downloadAsset(item, node)" [disabled]="!!downloading">Download CAD</button>
+          <details *ngIf="node.recipe"><summary>Compact definition</summary><pre>{{ node.recipe | json }}</pre></details>
+        </section>
+        <div *ngIf="item.relations?.length">
+          <h4>Derivation links</h4>
+          <p *ngFor="let relation of item.relations">{{ nodeName(item, relation.source) }} → {{ nodeName(item, relation.target) }}: {{ relation.kind }} · {{ relation.status }}. {{ relation.basis }}</p>
+        </div>
+        <div *ngIf="item.comparison_summary?.length; else unchecked">
+          <h4>Comparison evidence</h4>
+          <section *ngFor="let comparison of item.comparison_summary" class="evidence">
+            <p><strong>{{ comparisonLabel(comparison.status) }}</strong>: {{ nodeName(item, comparison.left) }} ↔ {{ nodeName(item, comparison.right) }}</p>
+            <p>{{ comparison.reason }} Scope: {{ comparison.scope }}.</p>
+            <details *ngIf="comparison.report"><summary>Reported measurements and tolerances</summary><pre>{{ comparison.report | json }}</pre></details>
+          </section>
+        </div>
+        <ng-template #unchecked><p>Unchecked — no comparison report is available.</p></ng-template>
+      </article>
+    </div>
+  </section>
+  <p *ngIf="assetError" role="alert">{{ assetError }}</p>
+  <p *ngIf="downloading" role="status">Checking and downloading CAD…</p>
+
+  <ng-container *ngIf="mode === 'generator' && family">
+    <section *ngIf="examples.length" aria-label="Generator parameter comparison">
+      <h2>Compare example inputs</h2>
+      <p>Highlighted parameter columns vary between these examples. Each recipe remains independently editable.</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Part / definition</th><th *ngFor="let key of parameterKeys" [class.changed]="differs(key)">{{ parameterTitle(key) }}</th><th>Features</th><th>Reproduction evidence</th><th>Action</th></tr></thead>
+        <tbody><tr *ngFor="let example of examples"><th>{{ example.group.name }} / {{ example.node.label }}</th>
+          <td *ngFor="let key of parameterKeys" [class.changed]="differs(key)">{{ example.node.recipe?.parameters?.[key] }}</td>
+          <td>{{ example.node.recipe?.features?.length }}</td><td>{{ reproductionLabel(example.group, example.node.id) }}</td><td><button type="button" (click)="useExample(example.node.recipe!)">Edit this example</button></td>
+        </tr></tbody>
+      </table></div>
+    </section>
+    <compact-part-editor [initialFamily]="selectedFamily" [initialRecipe]="selectedRecipe" [familyLocked]="true" [embedded]="true"></compact-part-editor>
+  </ng-container>
+  <p *ngIf="mode === 'generator' && !loading && !family && !familyError">This generator is not supported by the connected backend.</p>
+  <p>Material-dependent physics and rendering appearance are separate from geometric equivalence. No physical material or finish is assigned by these pages.</p>
+</main>
