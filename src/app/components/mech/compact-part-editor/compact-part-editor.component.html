@@ -1,0 +1,52 @@
+<main>
+  <h1>Customize a part</h1>
+  <p>Adjust dimensions and named holes, preview the shape, and download its compact definition.</p>
+  <p *ngIf="loading" role="status">Loading part families…</p>
+  <div class="editor-layout">
+    <section aria-label="Part configuration">
+      <label>Part family
+        <select [ngModel]="family?.id" (ngModelChange)="selectFamily($event)" [disabled]="loading">
+          <option *ngFor="let item of families" [value]="item.id">{{ item.title }}</option>
+        </select>
+      </label>
+      <ng-container *ngIf="recipe && family">
+        <p>{{ family.frame }}</p>
+        <label *ngFor="let field of fields">{{ field.title }}
+          <input type="number" step="any" [min]="field.minimum ?? null" [max]="field.maximum ?? null"
+            [(ngModel)]="recipe.parameters[field.key]" (ngModelChange)="changed()" required>
+        </label>
+        <fieldset *ngIf="family.schema.properties.features.maxItems > 0">
+          <legend>Through-holes</legend>
+          <p>Hole names stay fixed when their positions change. All dimensions are in millimetres.</p>
+          <div class="hole" *ngFor="let hole of recipe.features; let i = index">
+            <strong>{{ hole.id }}</strong>
+            <label>X (mm)<input type="number" step="any" [(ngModel)]="hole.x_mm" (ngModelChange)="changed()"></label>
+            <label>Y (mm)<input type="number" step="any" [(ngModel)]="hole.y_mm" (ngModelChange)="changed()"></label>
+            <label>Diameter (mm)<input type="number" step="any" [(ngModel)]="hole.diameter_mm" (ngModelChange)="changed()"></label>
+            <button type="button" (click)="removeHole(i)">Remove {{ hole.id }}</button>
+          </div>
+          <button type="button" (click)="addHole()" [disabled]="recipe.features.length >= family.schema.properties.features.maxItems">Add hole</button>
+        </fieldset>
+        <ul><li *ngFor="let constraint of family.constraints">{{ constraint }}</li></ul>
+      </ng-container>
+      <p *ngIf="error" role="alert" class="message">{{ error }}</p>
+      <p *ngIf="busy" role="status">Updating preview…</p>
+      <button type="button" (click)="download()" [disabled]="!preview || busy">Download compact JSON</button>
+      <details>
+        <summary>Import compact JSON</summary>
+        <label>Recipe JSON<textarea [(ngModel)]="importText" rows="8" maxlength="65536"></textarea></label>
+        <button type="button" (click)="importRecipe()" [disabled]="loading || !importText">Load draft</button>
+      </details>
+    </section>
+    <section aria-label="Shape preview">
+      <div #previewHost class="preview-host"></div>
+      <p *ngIf="renderError" role="alert">{{ renderError }}</p>
+      <p *ngIf="!preview && !busy">A valid definition is needed for a preview.</p>
+      <p><strong>Nominal preview — equivalence not checked.</strong> This sampled display does not verify FreeCAD equivalence, fit, strength or manufacturing tolerances.</p>
+      <ul *ngIf="preview?.preview_warnings?.length"><li *ngFor="let warning of preview?.preview_warnings">{{ warning }}</li></ul>
+      <p>Neutral display color; no physical material or surface finish is assigned here.</p>
+      <p *ngIf="preview" class="revision">Geometry revision: {{ preview.revision }}</p>
+      <p>Changes remain a local draft. Download the definition to keep it; this page does not save a catalog part.</p>
+    </section>
+  </div>
+</main>

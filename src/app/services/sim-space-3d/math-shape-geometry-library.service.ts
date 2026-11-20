@@ -53,6 +53,27 @@ export class MathShapeGeometryLibraryService {
     return geometry;
   }
 
+  /** Install a caller-owned, revision-named preview without persisted shape rows.
+   * Caller removes renderer objects before invalidate(); renderer owns disposal.
+   * Existing entries cannot be overwritten while another mesh may reference them. */
+  setTransientSurface(shapeName: string, points: number[][], triangles: number[][], n = 32): void {
+    const key = `${shapeName}:${n}`;
+    if (this.cache.has(key) || this.inFlight.has(key)) throw new Error('Preview geometry already registered.');
+    if (!Array.isArray(points) || !points.length || points.length > 500000 ||
+        !points.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) ||
+        !Array.isArray(triangles) || !triangles.length || triangles.length > 1000000 ||
+        !triangles.every(t => Array.isArray(t) && t.length === 3 && t.every(i => Number.isInteger(i) && i >= 0 && i < points.length))) {
+      throw new Error('Invalid preview mesh.');
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
+    geometry.setIndex(triangles.flat());
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    this.cache.set(key, geometry);
+  }
+
   /** Drops cached geometry for a shape name (all resolutions) so the
    *  next get() re-fetches fresh surface data — call after editing a
    *  pot's holes/dimensions and re-deriving its math shape (from-pot). */
