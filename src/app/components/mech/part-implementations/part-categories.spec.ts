@@ -55,3 +55,22 @@ describe('mechanical category pages', () => {
     component.ngOnDestroy();
   });
 });
+
+describe('source implementation groups', () => {
+  it('finds source groups by their recipe without inventing a catalog family', () => {
+    const source = group('voron-deck-panel', '');
+    source.implementations = [{ id: 'baseline-recipe', recipe: { family: 'voron-deck-panel' } } as any];
+    expect(groupsForCategory([source], category('plates-panels', 'voron-deck-panel'))).toEqual([source]);
+    expect(source.family_ref).toBe('');
+  });
+  it('preserves STEP and FreeCAD download extensions', async () => {
+    const service = { asset: () => Promise.resolve(new Blob(['test transfer'])) };
+    const component = new PartImplementationsComponent({} as any, service as any, {} as any, {} as any);
+    const names: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function(this: HTMLAnchorElement) { names.push(this.download); });
+    for (const format of ['STEP','FreeCAD']) {
+      await component.downloadAsset(group('rail',''), { id: 'source', asset: { format } } as any);
+    }
+    expect(names).toEqual(['source.step','source.FCStd']); component.ngOnDestroy();
+  });
+});

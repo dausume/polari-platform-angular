@@ -8,6 +8,7 @@ describe('implementation evidence and downloads', () => {
     expect(comparisonLabel('reported-equivalent')).toBe('Reported equivalent');
     expect(reproductionLabel({ reproductions: [{ recipe: 'r1', status: 'recorded-reproduction' }] } as any, 'r2')).toBe('Reproduction not established');
     expect(reproductionLabel({ reproductions: [{ recipe: 'r1', status: 'recorded-reproduction' }] } as any, 'r1')).toContain('this parameter set');
+    expect(reproductionLabel({ reproductions: [{ recipe: 'r1', status: 'recorded-solid-reproduction' }] } as any, 'r1')).toBe('Recorded solid reproduction; interfaces not checked');
     expect(implementationLabel({ kind: 'source-cad', authorship: 'reference-fixture' } as any)).toBe('Reference fixture CAD');
   });
   it('rejects asset URLs outside the expected backend route', async () => {

@@ -100,7 +100,7 @@ export class PartImplementationsComponent implements OnInit, OnDestroy {
       const blob = await this.service.asset(group, node);
       if (this.destroyed) return;
       const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = `${node.id.replace(/[^A-Za-z0-9_-]/g, '_')}.FCStd`; link.click();
+      link.href = url; link.download = `${node.id.replace(/[^A-Za-z0-9_-]/g, '_')}${node.asset?.format === 'STEP' ? '.step' : '.FCStd'}`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (error) { if (!this.destroyed) this.assetError = this.message(error); }
     finally { if (!this.destroyed) this.downloading = ''; }

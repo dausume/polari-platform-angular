@@ -58,5 +58,7 @@ export function implementationLabel(node: PartImplementation): string {
 
 export function reproductionLabel(group: PartImplementationGroup, recipeId: string): string {
   return group.reproductions?.some(r => r.recipe === recipeId && r.status === 'recorded-reproduction')
-    ? 'Recorded reproduction for this parameter set' : 'Reproduction not established';
+    ? 'Recorded reproduction for this parameter set'
+    : group.reproductions?.some(r => r.recipe === recipeId && r.status === 'recorded-solid-reproduction')
+      ? 'Recorded solid reproduction; interfaces not checked' : 'Reproduction not established';
 }
