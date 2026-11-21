@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { RuntimeConfigService } from '@services/runtime-config.service';
 
-export interface NumericField { title: string; minimum?: number; exclusiveMinimum?: number; maximum?: number; }
+export interface NumericField { type?: 'number' | 'integer'; title: string; minimum?: number; exclusiveMinimum?: number; maximum?: number; }
 export interface CompactHole { id: string; kind: 'through-hole'; x_mm: number; y_mm: number; diameter_mm: number; }
 export interface CompactRecipe {
   schema: 'polari.compact-part.v1'; family: string; units: 'mm';
@@ -75,7 +75,7 @@ export function parseCompactRecipe(text: string, families: CompactFamily[]): Com
   if (Object.keys(value.parameters).sort().join(',') !== Object.keys(fields).sort().join(',')) throw new Error('Parameters do not match this family.');
   for (const [key, field] of Object.entries(fields)) {
     const n = value.parameters[key];
-    if (typeof n !== 'number' || !Number.isFinite(n) ||
+    if (typeof n !== 'number' || !Number.isFinite(n) || (field.type === 'integer' && !Number.isInteger(n)) ||
         (field.minimum !== undefined && n < field.minimum) ||
         (field.exclusiveMinimum !== undefined && n <= field.exclusiveMinimum) ||
         (field.maximum !== undefined && n > field.maximum)) throw new Error(`Invalid ${field.title}.`);

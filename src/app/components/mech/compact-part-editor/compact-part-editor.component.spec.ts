@@ -140,3 +140,44 @@ describe('Voron deck workflow', () => {
     expect(editor.generationError).toContain('current validated part'); editor.ngOnDestroy();
   });
 });
+
+describe('Voron rail workflow', () => {
+  const rail: CompactFamily = {
+    id: 'voron-mgn7-rail', title: 'Voron MGN7 rail', generator: 'compact-voron-rail-1',
+    schema: { properties: { parameters: { properties: {
+      length_mm: { title: 'Length', minimum: 10, maximum: 500 },
+      first_hole_mm: { title: 'First hole', minimum: 2.31, maximum: 500 },
+      pitch_mm: { title: 'Pitch', minimum: 4.61, maximum: 500 },
+      hole_count: { title: 'Hole count', type: 'integer', minimum: 1, maximum: 32 },
+    } }, features: { maxItems: 0 } } },
+    default: { schema: 'polari.compact-part.v1', family: 'voron-mgn7-rail', units: 'mm',
+      parameters: { length_mm: 150, first_hole_mm: 5, pitch_mm: 15, hole_count: 10 }, features: [] },
+    constraints: [], frame: 'XY section; length along +Z.', qualification: 'Full nominal rail',
+  };
+  it('requires bounded integer counts while allowing fractional lengths and pitch', () => {
+    expect(parseCompactRecipe(JSON.stringify(rail.default), [rail])).toEqual(rail.default);
+    for (const count of [0, 2.5, 33]) {
+      expect(() => parseCompactRecipe(JSON.stringify({ ...rail.default, parameters: { ...rail.default.parameters, hole_count: count } }), [rail])).toThrow();
+    }
+    expect(parseCompactRecipe(JSON.stringify({ ...rail.default, parameters: { ...rail.default.parameters, length_mm: 150.5, pitch_mm: 15.01 } }), [rail]).parameters.length_mm).toBe(150.5);
+  });
+  it('shows a cross-field pattern refusal without an exportable old preview', fakeAsync(() => {
+    const service = { preview: () => Promise.reject({ error: { error: 'Hole pattern outside rail envelope' } }) };
+    const editor = new CompactPartEditorComponent(service as any, {} as any, {} as any);
+    editor.families = [rail]; editor.selectFamily(rail.id); editor.recipe!.parameters.length_mm = 142;
+    editor.changed(); tick(300); tick();
+    expect(editor.error).toContain('Hole pattern outside'); expect(editor.preview).toBeUndefined();
+    expect(editor.busy).toBeFalse(); editor.ngOnDestroy();
+  }));
+  it('discards a rail download when the mounting pattern changes', fakeAsync(() => {
+    let finish!: (value: any) => void;
+    const service = { generate: () => new Promise(resolve => finish = resolve) };
+    const editor = new CompactPartEditorComponent(service as any, {} as any, {} as any);
+    editor.families = [rail]; editor.recipe = JSON.parse(JSON.stringify(rail.default));
+    editor.preview = { ...result('baseline'), recipe: rail.default, preview_kind: 'native-tessellation' };
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    void editor.generateFreeCAD(); editor.recipe!.parameters.first_hole_mm = 6; editor.changed();
+    finish({ ok: true, geometry_revision: 'baseline' }); tick();
+    expect(click).not.toHaveBeenCalled(); expect(editor.preview).toBeUndefined(); editor.ngOnDestroy();
+  }));
+});

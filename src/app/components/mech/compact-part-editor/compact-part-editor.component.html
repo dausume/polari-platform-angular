@@ -13,7 +13,7 @@
       <ng-container *ngIf="recipe && family">
         <p>{{ family.frame }}</p>
         <label *ngFor="let field of fields">{{ field.title }}
-          <input type="number" step="any" [min]="field.minimum ?? null" [max]="field.maximum ?? null"
+          <input type="number" [step]="field.type === 'integer' ? 1 : 'any'" [min]="field.minimum ?? null" [max]="field.maximum ?? null"
             [(ngModel)]="recipe.parameters[field.key]" (ngModelChange)="changed()" required>
         </label>
         <fieldset *ngIf="family.schema.properties.features.maxItems > 0">

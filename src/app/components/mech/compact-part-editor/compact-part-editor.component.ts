@@ -61,7 +61,7 @@ export class CompactPartEditorComponent implements OnInit, OnChanges, AfterViewI
       this.renderPreview();
     } catch (error) { if (!this.destroyed) this.renderError = `3D preview unavailable: ${this.message(error)}`; }
   }
-  get fields(): Array<{ key: string; title: string; minimum?: number; maximum?: number }> {
+  get fields(): Array<{ key: string; title: string; type?: 'number' | 'integer'; minimum?: number; maximum?: number }> {
     return Object.entries(this.family?.schema.properties.parameters.properties ?? {}).map(([key, field]) => ({ key, ...field }));
   }
   selectFamily(id: string): void {
