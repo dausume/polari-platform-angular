@@ -92,3 +92,51 @@ describe('FreeCAD generation identity', () => {
     editor.ngOnDestroy();
   });
 });
+
+describe('Voron deck workflow', () => {
+  const deck: CompactFamily = {
+    id: 'voron-deck-panel', title: 'Voron deck', generator: 'compact-voron-deck-1',
+    schema: { properties: { parameters: { properties: { thickness_mm: { title: 'Thickness (mm)', minimum: 0.5, maximum: 12 } } }, features: { maxItems: 0 } } },
+    default: { schema: 'polari.compact-part.v1', family: 'voron-deck-panel', units: 'mm', parameters: { thickness_mm: 3 }, features: [] },
+    constraints: [], frame: 'XZ outline; thickness along +Y.', qualification: 'Nominal geometry',
+  };
+  it('supports thickness only and rejects imports outside its range', () => {
+    expect(parseCompactRecipe(JSON.stringify(deck.default), [deck])).toEqual(deck.default);
+    for (const thickness of [0.49, 12.01]) {
+      const recipe = { ...deck.default, parameters: { thickness_mm: thickness } };
+      expect(() => parseCompactRecipe(JSON.stringify(recipe), [deck])).toThrow();
+    }
+    const recipe = { ...deck.default, features: [{ id: 'hole', kind: 'through-hole', x_mm: 0, y_mm: 0, diameter_mm: 3 }] };
+    expect(() => parseCompactRecipe(JSON.stringify(recipe), [deck])).toThrow();
+  });
+  it('keeps only the latest native preview when thickness is edited and restored', fakeAsync(() => {
+    const finish: Array<(p: CompactPreview) => void> = [];
+    const service = { preview: () => new Promise<CompactPreview>(resolve => finish.push(resolve)) };
+    const editor = new CompactPartEditorComponent(service as any, {} as any, {} as any);
+    editor.families = [deck]; editor.selectFamily(deck.id); tick(300);
+    editor.recipe!.parameters.thickness_mm = 6; editor.changed(); tick(300);
+    editor.recipe!.parameters.thickness_mm = 3; editor.changed(); tick(300);
+    const restored = { ...result('baseline'), recipe: deck.default, preview_kind: 'native-tessellation' as const };
+    finish[2](restored); tick();
+    finish[1]({ ...restored, revision: 'edited' }); finish[0](restored); tick();
+    expect(editor.preview!.revision).toBe('baseline'); expect(editor.preview!.preview_kind).toBe('native-tessellation');
+    editor.ngOnDestroy();
+  }));
+  it('downloads only a hash-verified artifact for the preview revision', async () => {
+    // Client transfer fixture; real FreeCAD archive content is checked by native integration tests.
+    const bytes = new Uint8Array([80,75,3,4]);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    const sha256 = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+    const revision = 'a'.repeat(64);
+    const reply = { ok: true, format: 'fcstd', geometry_revision: revision, filename: `compact-${revision}.FCStd`,
+      contentType: 'application/octet-stream', contentBase64: btoa(String.fromCharCode(...bytes)), sha256,
+      verification: { status: 'roundtrip-passed' } };
+    const editor = new CompactPartEditorComponent({ generate: () => Promise.resolve(reply) } as any, {} as any, {} as any);
+    editor.preview = { ...result(revision), recipe: deck.default, preview_kind: 'native-tessellation' };
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    await editor.generateFreeCAD(); expect(click).toHaveBeenCalledTimes(1);
+    reply.geometry_revision = 'b'.repeat(64);
+    await editor.generateFreeCAD(); expect(click).toHaveBeenCalledTimes(1);
+    expect(editor.generationError).toContain('current validated part'); editor.ngOnDestroy();
+  });
+});

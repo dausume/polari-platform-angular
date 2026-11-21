@@ -17,7 +17,7 @@ export interface CompactFamily {
 export interface CompactPreview {
   ok: boolean; recipe: CompactRecipe; revision: string; shape_ref: string; shape_units: string;
   mm_per_shape_unit: number; mesh: { points: number[][]; triangles: number[][] };
-  verification: { status: string; scope: string }; preview_only: boolean; preview_warnings?: string[];
+  verification: { status: string; scope: string }; preview_only: boolean; preview_kind?: 'native-tessellation'; preview_warnings?: string[];
 }
 
 export interface GeneratedPart {

@@ -47,7 +47,8 @@
       <div #previewHost class="preview-host"></div>
       <p *ngIf="renderError" role="alert">{{ renderError }}</p>
       <p *ngIf="!preview && !busy">A valid definition is needed for a preview.</p>
-      <p><strong>Nominal preview — equivalence not checked.</strong> This sampled display does not verify FreeCAD equivalence, fit, strength or manufacturing tolerances.</p>
+      <p *ngIf="preview?.preview_kind !== 'native-tessellation'"><strong>Nominal preview — equivalence not checked.</strong> This sampled display does not verify FreeCAD equivalence, fit, strength or manufacturing tolerances.</p>
+      <p *ngIf="preview?.preview_kind === 'native-tessellation'"><strong>Native solid preview.</strong> This display is tessellated from the complete generated solid. Source equivalence, fit and physical suitability are not checked.</p>
       <ul *ngIf="preview?.preview_warnings?.length"><li *ngFor="let warning of preview?.preview_warnings">{{ warning }}</li></ul>
       <p>Neutral display color; no physical material or surface finish is assigned here.</p>
       <p *ngIf="preview" class="revision">Geometry revision: {{ preview.revision }}</p>
