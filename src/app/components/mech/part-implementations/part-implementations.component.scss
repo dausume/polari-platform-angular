@@ -2,6 +2,7 @@
 main { padding: 1.5rem; max-width: 100rem; margin: auto; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
 article { padding: 1rem; border: 1px solid var(--border-color); border-radius: .5rem; min-width: 0; }
+.scope-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .implementation, .evidence { border-top: 1px solid var(--border-color); padding: .5rem 0; }
 .revision, dd { overflow-wrap: anywhere; }
 .revision { font-size: .8rem; }

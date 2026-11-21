@@ -62,6 +62,7 @@ const routes: Routes = [
   // just no longer the lobby's own link target.
   { path: 'xr/view/:name', loadComponent: () => import('@components/xr-lobby/xr-view-page.component').then(m => m.XrViewPageComponent) },
   { path: 'parts', pathMatch: 'full', data: { partMode: 'overview' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
+  { path: 'parts/categories/:categoryId', data: { partMode: 'category' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
   { path: 'parts/implementations/:id', data: { partMode: 'part' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
   { path: 'parts/generators/:family', data: { partMode: 'generator' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
   { path: 'parts/customize', loadComponent: () => import('@components/mech/compact-part-editor/compact-part-editor.component').then(m => m.CompactPartEditorComponent) },

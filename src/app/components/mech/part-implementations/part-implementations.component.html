@@ -1,6 +1,6 @@
 <main>
-  <nav aria-label="Part navigation"><a routerLink="/parts">Parts</a> · <a routerLink="/parts/customize">Customize a new part</a></nav>
-  <h1>{{ mode === 'generator' ? (family?.title || selectedFamily) + ' generator' : mode === 'part' ? (group?.name || 'Part implementations') : 'Parts and implementations' }}</h1>
+  <nav aria-label="Part navigation"><a routerLink="/parts">Mech / Assembly parts</a> · <a routerLink="/parts/customize">Customize a new part</a></nav>
+  <h1>{{ pageTitle }}</h1>
   <p>Keep source CAD, compact recipes and generated CAD together under one named part. Comparison reports cover the listed definitions and parameter values; they do not prove equivalence for every possible input.</p>
   <p *ngIf="loading" role="status">Loading implementations…</p>
   <p *ngIf="error" role="alert">{{ error }}</p>
@@ -8,10 +8,74 @@
   <p *ngIf="!loading && !error && !configured">No implementation collection is configured on this backend.</p>
   <p *ngIf="!loading && mode === 'part' && !group && !error">This part is not in the configured collection.</p>
 
-  <section *ngIf="mode === 'overview' && families.length" aria-label="Generators">
+  <section *ngIf="mode === 'overview'" aria-label="Mechanical part categories">
+    <h2>Mechanical categories, in implementation order</h2>
+    <p>Motors, switches, fans, heaters, electronics, functional hotends and functional bed layers are outside this collection. Their structural mounts may be included.</p>
+    <p *ngIf="categoryError" role="alert">{{ categoryError }}</p>
+    <p *ngIf="!loading && !categoryError && !categories.length">No mechanical category registry is available from this backend.</p>
+    <div class="cards">
+      <article *ngFor="let item of categories">
+        <p>Priority {{ item.priority }}</p>
+        <h3><a [routerLink]="['/parts/categories', item.id]">{{ item.title }}</a></h3>
+        <p>{{ item.description }}</p>
+        <p>{{ item.part_count }} parts · {{ item.source_definition_count }} source definitions</p>
+        <p>Definition status: {{ item.definition_status }}</p>
+      </article>
+    </div>
+  </section>
+
+  <section *ngIf="mode === 'category'" aria-label="Mechanical category">
+    <p *ngIf="categoryError" role="alert">{{ categoryError }}</p>
+    <p *ngIf="!loading && !category && !categoryError">This category is not in the mechanical parts registry.</p>
+    <ng-container *ngIf="category">
+      <p>Priority {{ category.priority }} · {{ category.description }}</p>
+      <p>Definition status: {{ category.definition_status }}</p>
+      <div class="scope-columns">
+        <section><h2>Included</h2><ul><li *ngFor="let item of category.in_scope">{{ item }}</li></ul></section>
+        <section><h2>Outside this category</h2><ul><li *ngFor="let item of category.excluded">{{ item }}</li></ul></section>
+      </div>
+      <h2>Available configurable generators</h2>
+      <ul><li *ngFor="let item of categoryFamilies"><a [routerLink]="['/parts/generators', item.id]">{{ item.title }}</a></li></ul>
+      <p *ngIf="!categoryFamilies.length">No interactive generator for this category is exposed by the connected backend yet.</p>
+      <p *ngIf="unavailableCategoryGenerators.length">Listed definition routes without an interactive generator: {{ unavailableCategoryGenerators.join(', ') }}.</p>
+      <h2>Math definitions</h2>
+      <p>Definition coverage and limits are recorded separately from source-equivalence reports. A partial field or envelope is not a complete model of the part.</p>
+      <p *ngIf="!category.math_definitions?.length">No math definition bundle is recorded for this category yet.</p>
+      <div class="cards">
+        <article *ngFor="let definition of category.math_definitions">
+          <h3>{{ definition.name }}</h3>
+          <p>Status: {{ definition.status }} · Coverage: {{ definition.coverage }}</p>
+          <p class="revision">Definition reference: {{ definition.definition_ref }}</p>
+          <ul><li *ngFor="let limit of definition.limits">{{ limit }}</li></ul>
+          <button *ngIf="definition.download_url" type="button" (click)="downloadDefinition(category, definition)" [disabled]="downloadingDefinition">Download math definition</button>
+        </article>
+      </div>
+      <p *ngIf="definitionError" role="alert">{{ definitionError }}</p>
+      <p *ngIf="downloadingDefinition" role="status">Downloading math definition…</p>
+      <h2>Source parts and definition work</h2>
+      <p>These source records describe the actual part inventory. Their status is separate from the implementation fixtures and finite comparison reports below.</p>
+      <p *ngIf="!category.parts.length">No source parts are recorded for this category.</p>
+      <div class="cards">
+        <article *ngFor="let part of category.parts">
+          <h3>{{ part.name }}</h3>
+          <p>Status: {{ part.status }}</p>
+          <p>{{ part.occurrence_count }} occurrences · source definition {{ part.source_pd }}</p>
+          <p *ngIf="part.definition_ref" class="revision">Definition reference: {{ part.definition_ref }}</p>
+          <a *ngIf="generatorAvailable(part.generator_id)" [routerLink]="['/parts/generators', part.generator_id]">Open available generator</a>
+          <ul *ngIf="part.limits?.length"><li *ngFor="let limit of part.limits">{{ limit }}</li></ul>
+          <details *ngIf="part.source_refs?.length"><summary>Source references</summary><pre>{{ part.source_refs | json }}</pre></details>
+        </article>
+      </div>
+      <h2>Next work</h2>
+      <ul *ngIf="category.next_work?.length; else defaultNextWork"><li *ngFor="let item of category.next_work">{{ item }}</li></ul>
+      <ng-template #defaultNextWork><p>Review each source record and its limits, connect supported definitions to generators, and record source-to-regenerated comparisons before claiming equivalence.</p></ng-template>
+    </ng-container>
+  </section>
+
+  <section *ngIf="mode === 'overview' && overviewFamilies.length" aria-label="Generators">
     <h2>Generators</h2>
     <div class="cards">
-      <article *ngFor="let item of families">
+      <article *ngFor="let item of overviewFamilies">
         <h3><a [routerLink]="['/parts/generators', item.id]">{{ item.title }}</a></h3>
         <p>{{ item.frame }}</p><p>{{ item.qualification }}</p>
       </article>
@@ -19,12 +83,12 @@
   </section>
 
   <section *ngIf="visibleGroups.length" aria-label="Named parts">
-    <h2>{{ mode === 'generator' ? 'Parts using this generator' : 'Named parts' }}</h2>
+    <h2>{{ mode === 'category' ? 'Related implementation groups and reference fixtures' : mode === 'generator' ? 'Parts using this generator' : 'Named parts' }}</h2>
     <div class="cards">
       <article *ngFor="let item of visibleGroups">
         <h3><a [routerLink]="['/parts/implementations', item.id]">{{ item.name }}</a></h3>
         <p>{{ summary(item) }}</p>
-        <p *ngIf="item.catalog_scope === 'reference-fixture'"><strong>Reference fixture</strong> — this is a checked example, not vendor-authored source CAD.</p>
+        <p *ngIf="item.catalog_scope === 'reference-fixture'"><strong>Reference fixture</strong> — this is an independent example, not vendor-authored source CAD.</p>
         <dl>
           <ng-container *ngIf="item.family_ref"><dt>Family</dt><dd>{{ item.family_ref }}</dd></ng-container>
           <ng-container *ngIf="item.variant_ref"><dt>Variant</dt><dd>{{ item.variant_ref }}</dd></ng-container>

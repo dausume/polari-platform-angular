@@ -5,6 +5,7 @@ import { Subscription, combineLatest } from 'rxjs';
 import { CompactFamily, CompactPartService, CompactRecipe } from '@services/mech/compact-part.service';
 import { PartImplementation, PartImplementationGroup, PartImplementationsService,
   comparisonLabel, implementationLabel, reproductionLabel } from '@services/mech/part-implementations.service';
+import { MechanicalCategory, MechanicalMathDefinition, PartCategoriesService, groupsForCategory } from '@services/mech/part-categories.service';
 import { CompactPartEditorComponent } from '../compact-part-editor/compact-part-editor.component';
 
 @Component({
@@ -12,19 +13,23 @@ import { CompactPartEditorComponent } from '../compact-part-editor/compact-part-
   templateUrl: './part-implementations.component.html', styleUrls: ['./part-implementations.component.scss'],
 })
 export class PartImplementationsComponent implements OnInit, OnDestroy {
-  groups: PartImplementationGroup[] = []; families: CompactFamily[] = [];
+  groups: PartImplementationGroup[] = []; families: CompactFamily[] = []; categories: MechanicalCategory[] = [];
+  categoryError = ""; selectedCategory = ""; definitionError = ""; downloadingDefinition = false;
   configured = false; loading = true; error = ''; familyError = ''; assetError = ''; downloading = '';
   mode = 'overview'; selectedId = ''; selectedFamily = ''; selectedRecipe?: CompactRecipe;
   readonly reproductionLabel = reproductionLabel;
   readonly comparisonLabel = comparisonLabel; readonly implementationLabel = implementationLabel;
   private subscription?: Subscription; private destroyed = false;
-  constructor(private route: ActivatedRoute, private service: PartImplementationsService, private parts: CompactPartService) {}
+  constructor(private route: ActivatedRoute, private service: PartImplementationsService, private parts: CompactPartService, private categoryService: PartCategoriesService) {}
   async ngOnInit(): Promise<void> {
     this.subscription = combineLatest([this.route.paramMap, this.route.data]).subscribe(([params, data]) => {
       this.mode = data['partMode'] || 'overview'; this.selectedId = params.get('id') || '';
       this.selectedFamily = params.get('family') || ''; this.selectedRecipe = undefined;
+      this.selectedCategory = params.get('categoryId') || ''; this.assetError = ''; this.definitionError = '';
     });
     await Promise.all([
+      this.categoryService.categories().then(out => { if (!this.destroyed) this.categories = out; })
+        .catch(error => { if (!this.destroyed) this.categoryError = this.message(error); }),
       this.service.groups().then(out => { if (!this.destroyed) { this.groups = out.groups; this.configured = out.configured; } })
         .catch(error => { if (!this.destroyed) this.error = this.message(error); }),
       this.parts.families().then(out => { if (!this.destroyed) this.families = out; })
@@ -32,9 +37,28 @@ export class PartImplementationsComponent implements OnInit, OnDestroy {
     ]);
     this.loading = false;
   }
+  get category(): MechanicalCategory | undefined { return this.categories.find(c => c.id === this.selectedCategory); }
+  get overviewFamilies(): CompactFamily[] {
+    const generators = new Set(this.categories.flatMap(c => c.generator_ids));
+    return this.families.filter(f => generators.has(f.id));
+  }
+  get categoryFamilies(): CompactFamily[] { return this.families.filter(f => this.category?.generator_ids.includes(f.id)); }
+  get unavailableCategoryGenerators(): string[] { return (this.category?.generator_ids ?? []).filter(id => !this.families.some(f => f.id === id)); }
+  get pageTitle(): string {
+    if (this.mode === 'overview') return 'Mech / Assembly — Mechanical parts';
+    if (this.mode === 'category') return this.category?.title || 'Mechanical part category';
+    if (this.mode === 'generator') return (this.family?.title || this.selectedFamily) + ' generator';
+    return this.group?.name || 'Part implementations';
+  }
+  generatorAvailable(id?: string): boolean { return !!id && this.families.some(f => f.id === id); }
   get group(): PartImplementationGroup | undefined { return this.groups.find(g => g.id === this.selectedId); }
   get family(): CompactFamily | undefined { return this.families.find(f => f.id === this.selectedFamily); }
   get visibleGroups(): PartImplementationGroup[] {
+    if (this.mode === 'overview') {
+      const allowed = new Set(this.categories.flatMap(c => groupsForCategory(this.groups, c)));
+      return this.groups.filter(group => allowed.has(group));
+    }
+    if (this.mode === 'category') return groupsForCategory(this.groups, this.category);
     if (this.mode === 'part') return this.group ? [this.group] : [];
     if (this.mode === 'generator') return this.groups.filter(g => g.implementations.some(n => n.recipe?.family === this.selectedFamily));
     return this.groups;
@@ -55,6 +79,19 @@ export class PartImplementationsComponent implements OnInit, OnDestroy {
     return group.comparison_summary?.length
       ? [...new Set(group.comparison_summary.map(c => comparisonLabel(c.status)))].join(' · ')
       : comparisonLabel();
+  }
+  async downloadDefinition(category: MechanicalCategory, definition: MechanicalMathDefinition): Promise<void> {
+    if (this.downloadingDefinition) return;
+    this.downloadingDefinition = true; this.definitionError = '';
+    try {
+      const bundle = await this.categoryService.definition(category, definition);
+      if (this.destroyed) return;
+      const blob = new Blob([JSON.stringify(bundle, null, 2)+'\n'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob); const link = document.createElement('a');
+      link.href = url; link.download = `${definition.id.replace(/[^A-Za-z0-9_-]/g, '_')}.json`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) { if (!this.destroyed) this.definitionError = this.message(error); }
+    finally { if (!this.destroyed) this.downloadingDefinition = false; }
   }
   async downloadAsset(group: PartImplementationGroup, node: PartImplementation): Promise<void> {
     if (this.downloading) return;
