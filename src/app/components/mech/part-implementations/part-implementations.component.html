@@ -18,7 +18,7 @@
         <p>Priority {{ item.priority }}</p>
         <h3><a [routerLink]="['/parts/categories', item.id]">{{ item.title }}</a></h3>
         <p>{{ item.description }}</p>
-        <p>{{ item.part_count }} parts · {{ item.source_definition_count }} source definitions</p>
+        <p>{{ item.part_count }} source occurrences · {{ item.source_definition_count }} source definitions</p>
         <p>Definition status: {{ item.definition_status }}</p>
       </article>
     </div>

@@ -9,7 +9,7 @@ export const MECHANICAL_CATEGORY_IDS = [
   'plates-panels', 'compliant-articulated',
 ] as const;
 export interface MechanicalSourcePart {
-  id: string; name: string; source_pd: string; occurrence_count: number; status: string;
+  id: string; name: string; source_pd: number; occurrence_count: number; status: string;
   definition_ref?: string; generator_id?: string; source_refs: unknown[]; limits: string[];
 }
 export interface MechanicalMathDefinition {

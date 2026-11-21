@@ -7,7 +7,7 @@ import { PartImplementationsComponent } from './part-implementations.component';
 function category(id: string, generator: string): MechanicalCategory {
   return { id, title: id, priority: 1, description: 'Mechanical definition work', in_scope: [], excluded: [],
     generator_ids: [generator], part_count: 1, source_definition_count: 1, definition_status: 'source-recorded',
-    parts: [{ id: 'part', name: 'Source part', source_pd: 'pd', occurrence_count: 2, status: 'needs-definition', source_refs: [], limits: ['Not checked'] }] };
+    parts: [{ id: 'part', name: 'Source part', source_pd: 2453242, occurrence_count: 2, status: 'needs-definition', source_refs: [], limits: ['Not checked'] }] };
 }
 function group(id: string, family: string): PartImplementationGroup {
   return { id, name: id, family_ref: family, variant_ref: '', component_ref: '', implementations: [], relations: [], comparisons: [], comparison_summary: [] };
