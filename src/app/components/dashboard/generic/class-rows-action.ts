@@ -87,6 +87,10 @@ export function failureWords(err: any): string {
  *  errored/failed), else ''. */
 export function actionRefusal(res: any): string {
   if (!res || typeof res !== 'object') { return ''; }
+  const returned = res.displaySummary?.finalReturnValue;
+  if (returned && (returned.ok === false || returned.success === false)) {
+    return String(returned.error || returned.reason || returned.refused || 'The engine declined this action.');
+  }
   const status = res.displaySummary?.status;
   if (res.ok === false || res.success === false || status === 'errored' || status === 'failed') {
     const steps: any[] = res.trace?.steps || [];
