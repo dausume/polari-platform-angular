@@ -208,6 +208,8 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
    * exactly like a live-class one.
    */
   @Input() dataPath = '';
+  /** Refresh CRUDE-backed tables after an engine action updates persisted rows. */
+  @Input() refreshKey = '';
 
   /**
    * fsc-3 ROW INTERACTION (all optional; a table without them behaves exactly as before).
@@ -313,8 +315,9 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
 
   /** fsc-3: the page re-substitutes a table's inputs in place (a scope changed): a new dataPath fetches again, a new selectedValue only re-marks the row. */
   ngOnChanges(changes: SimpleChanges): void {
-    const c = changes['dataPath'];
-    if (c && !c.firstChange && c.currentValue !== c.previousValue) {
+    const reload = ['dataPath', 'refreshKey', 'className', 'filterField', 'filterValue']
+      .some(key => { const c = changes[key]; return c && !c.firstChange && c.currentValue !== c.previousValue; });
+    if (reload) {
       this.loading = true;
       this.error = null;
       this.ngOnInit();
