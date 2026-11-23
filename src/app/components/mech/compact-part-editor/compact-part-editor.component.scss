@@ -1,0 +1,15 @@
+:host { display: block; color: var(--text-primary); background: var(--surface-primary); }
+.editor-page { padding: 1.5rem; max-width: 90rem; margin: auto; }
+.editor-layout { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: 1.5rem; }
+section { min-width: 0; }
+label { display: flex; flex-direction: column; gap: .3rem; margin: .8rem 0; }
+input, select, textarea { font: inherit; padding: .55rem; width: 100%; box-sizing: border-box; color: var(--text-primary); background: var(--surface-primary); border: 1px solid var(--border-color); border-radius: .3rem; }
+button { font: inherit; padding: .55rem .8rem; margin: .3rem 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+fieldset { border: 1px solid var(--border-color); min-width: 0; }
+.hole { padding: .6rem 0; border-bottom: 1px solid var(--border-color); }
+.preview-host { height: 28rem; min-height: 18rem; width: 100%; position: relative; }
+.revision { overflow-wrap: anywhere; font-size: .8rem; }
+.message { font-weight: 600; }
+details { margin-top: 1rem; }
+@media (max-width: 800px) { .editor-layout { grid-template-columns: minmax(0, 1fr); } .editor-page { padding: 1rem; } }
