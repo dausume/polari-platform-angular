@@ -1,0 +1,311 @@
+<div class="workbench">
+  <aside class="rail" aria-label="Bench tools">
+    <a routerLink="/parts" class="backlink">‹ Mechanical parts</a>
+    <h1>Assembly bench</h1>
+    <button class="primary" (click)="open('parts')" [disabled]="loading || busy">＋ Add parts</button>
+    <button (click)="open('generator')" [disabled]="loading || busy">Thread generator</button>
+    <button (click)="open('saved')" [disabled]="busy">Saved assemblies</button>
+    <button *ngIf="revision && !dirty" (click)="exportDesign()">Export assembly JSON</button>
+    <button (click)="newDesign()" [disabled]="busy">New assembly</button>
+  </aside>
+  <main>
+    <header class="top">
+      <div>
+        <label for="design-title">Assembly name</label>
+        <input
+          id="design-title"
+          maxlength="120"
+          [(ngModel)]="design.name"
+          (ngModelChange)="dirty = true"
+          [disabled]="busy"
+        />
+      </div>
+      <div class="save">
+        <small>{{ dirty ? 'Unsaved changes' : revision ? 'Revision ' + revision : 'Draft' }}</small>
+        <button
+          class="primary"
+          (click)="save()"
+          [disabled]="loading || busy || !design.name.trim() || (!dirty && !!revision)"
+        >
+          Save assembly
+        </button>
+      </div>
+    </header>
+    <p role="alert" class="error" *ngIf="error && !picker.open">{{ error }}</p>
+    <p role="status" *ngIf="loading">Loading parts…</p>
+    <p role="status" class="feedback" *ngIf="feedback">{{ feedback }}</p>
+    <section *ngIf="!design.parts.length && !loading" class="starter">
+      <h2>Start a join</h2>
+      <div class="cards">
+        <button class="card" (click)="start(preset)">
+          <img src="assets/mech/thread.webp" alt="Printed thumbscrew and keyed insert" /><strong
+            >Printed thread</strong
+          ><span>8 mm screw and matching insert</span>
+        </button>
+        <button class="card" (click)="start('rack-cheek')">
+          <img src="assets/mech/rack.webp" alt="Two-tier component rack" /><strong>Rack end cheek</strong
+          ><span>Keyed insert in a sheet panel</span>
+        </button>
+        <button class="card" (click)="start('lid-bridge')">
+          <img src="assets/mech/lid.webp" alt="Reference pot and removable lid" /><strong
+            >Pot lid splice</strong
+          ><span>Keyed insert in a printed bridge</span>
+        </button>
+      </div>
+    </section>
+    <section class="section">
+      <div class="heading">
+        <h2>
+          Parts <small>{{ design.parts.length }}</small>
+        </h2>
+        <button (click)="open('parts')" [disabled]="busy">Browse parts</button>
+      </div>
+      <p *ngIf="!design.parts.length">Select a part to inspect its interfaces and intended mates.</p>
+      <table *ngIf="design.parts.length">
+        <thead>
+          <tr>
+            <th>Occurrence</th>
+            <th>Part</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of design.parts">
+            <td class="code">{{ ref(p) }}</td>
+            <td>
+              <button class="link" (click)="start(p.part, p.id)">{{ partName(p.part) }}</button>
+            </td>
+            <td><button *ngIf="!inUse(p.id)" [disabled]="busy" (click)="remove(p.id)">Remove</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="section">
+      <div class="heading">
+        <h2>
+          Join sequence <small>{{ design.steps.length }}</small>
+        </h2>
+        <button *ngIf="design.steps.length" (click)="replay()" [disabled]="busy">Replay sequence</button>
+        <button *ngIf="design.steps.length" (click)="remove('', true)" [disabled]="busy">
+          Undo last join
+        </button>
+      </div>
+      <p *ngIf="!design.steps.length">Each join records its input occurrences and output subassembly.</p>
+      <ol class="steps">
+        <li *ngFor="let s of design.steps; index as i">
+          <strong>{{ s.method | titlecase }}</strong>
+          <small *ngIf="s.tool_use as use"
+            >{{ use.method === 'hand' ? 'By hand' : use.tool_refs.join(', ') }} · {{ use.approach }} ·
+            {{ use.workholding }} · {{ use.acceptance }}</small
+          >
+          <span>{{ stepInputs(i) }} <b>→</b> Subassembly {{ i + 1 }}</span>
+        </li>
+      </ol>
+    </section>
+  </main>
+</div>
+
+<dialog #picker aria-labelledby="picker-title" (cancel)="busy && $event.preventDefault()">
+  <header class="modal-head">
+    <h2 id="picker-title">
+      {{ tab === 'parts' ? 'Parts table' : tab === 'saved' ? 'Saved assemblies' : 'Thread generator' }}
+    </h2>
+    <button type="button" aria-label="Close dialog" (click)="close()" [disabled]="busy">Close</button>
+  </header>
+  <div class="dialog-content">
+    <p role="alert" class="error" *ngIf="error">{{ error }}</p>
+    <ng-container *ngIf="tab === 'parts'">
+      <div class="filters">
+        <label
+          >Search parts<input
+            type="search"
+            autofocus
+            placeholder="Name, family or part ID"
+            [(ngModel)]="search"
+            (ngModelChange)="page = 0"
+        /></label>
+        <label
+          >Family<select [(ngModel)]="family" (ngModelChange)="page = 0">
+            <option value="">All families</option>
+            <option *ngFor="let f of families">{{ f }}</option>
+          </select></label
+        >
+      </div>
+      <div class="split">
+        <div class="results">
+          <small>{{ filtered.length }} parts</small>
+          <table>
+            <thead>
+              <tr>
+                <th>Part name</th>
+                <th>Family</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                *ngFor="let p of filtered | slice: page * pageSize : (page + 1) * pageSize"
+                [class.selected]="p.id === detail?.part?.id"
+              >
+                <td>
+                  <button class="link" (click)="inspect(p.id)" [disabled]="busy">{{ p.name }}</button>
+                </td>
+                <td>{{ p.family }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p *ngIf="!filtered.length">No matching parts.</p>
+          <div class="pager" *ngIf="filtered.length > pageSize">
+            <button [disabled]="page === 0" (click)="page = page - 1">Previous</button>
+            <span>Page {{ page + 1 }}</span
+            ><button [disabled]="(page + 1) * pageSize >= filtered.length" (click)="page = page + 1">
+              Next
+            </button>
+          </div>
+        </div>
+        <section class="inspect">
+          <p *ngIf="inspecting" role="status">Loading interfaces…</p>
+          <p *ngIf="!detail && !inspecting">
+            Choose a row to see its dimensions, joins and saved assemblies.
+          </p>
+          <ng-container *ngIf="detail as d">
+            <small>{{ d.part.family }}</small>
+            <h3>{{ d.part.name }}</h3>
+            <details>
+              <summary>Part dimensions and interfaces</summary>
+              <p class="code">{{ d.part.id }}</p>
+              <dl>
+                <ng-container *ngFor="let dim of d.part.dimensions | keyvalue"
+                  ><dt>{{ dim.key }}</dt>
+                  <dd>{{ dim.value }}</dd></ng-container
+                >
+              </dl>
+              <ul>
+                <li *ngFor="let f of d.features">{{ f.key }} · {{ f.role }}</li>
+              </ul>
+              <p *ngIf="d.part.definition_status">
+                Definition · {{ d.part.definition_status }} {{ d.part.definition_refs.join(', ') }}
+              </p>
+              <p *ngIf="d.part.source">Source · {{ d.part.source }}</p>
+            </details>
+            <div class="actions">
+              <button (click)="add(false)" [disabled]="busy">Add part alone</button>
+              <a *ngIf="d.part.generated" [href]="api.cad(d.part.id)" download>FreeCAD macro</a>
+            </div>
+            <h4>Intended joins</h4>
+            <label *ngIf="instances(d.part.id).length"
+              >First input<select
+                [(ngModel)]="selectedOccurrence"
+                (ngModelChange)="choice = undefined; method = ''; mateOccurrence = ''"
+              >
+                <option value="">New occurrence</option>
+                <option *ngFor="let p of instances(d.part.id)" [value]="p.id">
+                  {{ ref(p) }} · already on bench
+                </option>
+              </select></label
+            >
+            <p *ngIf="d.mates.length && !available.length">
+              All registered join features on this occurrence are in use.
+            </p>
+            <p *ngIf="!d.mates.length">No intended mate is registered for this part.</p>
+            <ng-container *ngIf="available.length">
+              <label
+                >Join method<select [(ngModel)]="method" (ngModelChange)="choice = undefined">
+                  <option value="">All methods</option>
+                  <option *ngFor="let m of methods" [value]="m[0]">{{ m[1] }}</option>
+                </select></label
+              >
+              <label *ngIf="d.mates.length > 6"
+                >Filter mates<input [(ngModel)]="mateFilter" (ngModelChange)="choice = undefined"
+              /></label>
+              <label
+                >Mate and interface<select [ngModel]="choice" (ngModelChange)="selectMate($event)">
+                  <option [ngValue]="undefined" disabled>Select a mate</option>
+                  <option *ngFor="let m of mates" [ngValue]="m">
+                    {{ m.name }} · {{ m.label }} · {{ m.feature.split(':').slice(1).join(':') }} /
+                    {{ m.mate_feature.split(':').slice(1).join(':') }}
+                  </option>
+                </select></label
+              >
+              <ng-container *ngIf="choice as m"
+                ><p class="match">{{ m.label }} · {{ m.interface_key }}</p>
+                <p *ngIf="m.engagement as e">
+                  Thread engagement guide ·
+                  {{ e.ok === null ? 'unassessed' : e.ok ? 'within guideline' : 'below guideline'
+                  }}<span *ngIf="e.ok !== null">
+                    ({{ e.available_mm }} mm available, {{ e.required_mm }} mm guideline)</span
+                  >
+                </p>
+
+                <label *ngIf="mateInstances(m).length"
+                  >Mate input<select [(ngModel)]="mateOccurrence">
+                    <option value="">New occurrence</option>
+                    <option *ngFor="let p of mateInstances(m)" [value]="p.id">
+                      {{ ref(p) }} · already on bench
+                    </option>
+                  </select></label
+                >
+                <details>
+                  <summary>Plan hand or tool use</summary>
+                  <label
+                    >Execution method<select [(ngModel)]="toolMode">
+                      <option value="">Unspecified</option>
+                      <option value="hand">By hand</option>
+                      <option value="tool">With tools</option>
+                    </select></label
+                  >
+                  <div *ngIf="toolMode">
+                    <label *ngIf="toolMode === 'tool'"
+                      >Tools (comma-separated)<input maxlength="500" [(ngModel)]="toolNames"
+                    /></label>
+                    <label>Approach<input maxlength="500" [(ngModel)]="approach" /></label>
+                    <label>Workholding<input maxlength="500" [(ngModel)]="workholding" /></label>
+                    <label>Acceptance check<input maxlength="500" [(ngModel)]="acceptance" /></label>
+                  </div>
+                </details>
+                <button class="primary" (click)="add(true)" [disabled]="busy || !toolPlanReady">
+                  {{
+                    m.part.startsWith('printed-insert~') && !mateOccurrence
+                      ? 'Generate insert and join'
+                      : 'Add join'
+                  }}
+                </button>
+              </ng-container>
+            </ng-container>
+            <h4>Used in saved assemblies</h4>
+            <p *ngIf="!d.used_by.length">No saved occurrences.</p>
+            <div *ngFor="let use of d.used_by">
+              <button class="link" (click)="load(use.id)" [disabled]="busy">
+                {{ use.name }} · {{ use.occurrence.slice(0, 8) }}
+              </button>
+              <ul *ngIf="use.joins.length">
+                <li *ngFor="let join of use.joins">
+                  {{ join.method | titlecase }} · {{ partName(join.mate) }}
+                </li>
+              </ul>
+            </div>
+          </ng-container>
+        </section>
+      </div>
+    </ng-container>
+    <ng-container *ngIf="tab === 'saved'"
+      ><p *ngIf="!saved.length">Saved assemblies will appear here.</p>
+      <div class="saved-row" *ngFor="let s of saved">
+        <button class="link" (click)="load(s.id)" [disabled]="busy">{{ s.name }}</button><small
+          >Revision {{ s.revision }}</small
+        >
+      </div></ng-container
+    >
+    <form *ngIf="tab === 'generator'" (ngSubmit)="generate()" class="generator">
+      <p>Generate a right-hand thumbscrew and its keyed insert from one set of dimensions.</p>
+      <label *ngFor="let field of fields"
+        >{{ field[1] }} (mm)<input
+          type="number"
+          step="0.001"
+          required
+          [name]="field[0]"
+          [(ngModel)]="params[field[0]]"
+      /></label>
+      <button class="primary" type="submit" [disabled]="busy">Generate matched pair</button>
+    </form>
+  </div>
+</dialog>

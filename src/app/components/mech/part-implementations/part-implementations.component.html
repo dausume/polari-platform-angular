@@ -1,5 +1,5 @@
 <main>
-  <nav aria-label="Part navigation"><a routerLink="/parts">Mech / Assembly parts</a> · <a routerLink="/parts/customize">Customize a new part</a></nav>
+  <nav aria-label="Part navigation"><a routerLink="/parts/bench">Assembly bench</a> · <a routerLink="/parts/table">Search parts table</a> · <a routerLink="/parts">Mech / Assembly parts</a> · <a routerLink="/parts/customize">Customize a new part</a></nav>
   <h1>{{ pageTitle }}</h1>
   <p>Keep source CAD, compact recipes and generated CAD together under one named part. Comparison reports cover the listed definitions and parameter values; they do not prove equivalence for every possible input.</p>
   <p *ngIf="loading" role="status">Loading implementations…</p>
@@ -59,6 +59,7 @@
         <article *ngFor="let part of category.parts">
           <h3>{{ part.name }}</h3>
           <p>Status: {{ part.status }}</p>
+          <a routerLink="/parts/table" [queryParams]="{part: 'voron-0.2-pd-' + part.source_pd}">Inspect assembly joins</a>
           <p>{{ part.occurrence_count }} occurrences · source definition {{ part.source_pd }}</p>
           <p *ngIf="part.definition_ref" class="revision">Definition reference: {{ part.definition_ref }}</p>
           <a *ngIf="generatorAvailable(part.generator_id)" [routerLink]="['/parts/generators', part.generator_id]">Open available generator</a>

@@ -61,6 +61,9 @@ const routes: Routes = [
   // Older flat-preview + Enter VR page — still reachable directly,
   // just no longer the lobby's own link target.
   { path: 'xr/view/:name', loadComponent: () => import('@components/xr-lobby/xr-view-page.component').then(m => m.XrViewPageComponent) },
+  { path: 'assembly-bench', loadComponent: () => import('@components/mech/assembly-bench/assembly-bench.component').then(m => m.AssemblyBenchComponent) },
+  { path: 'parts/bench', loadComponent: () => import('@components/mech/assembly-bench/assembly-bench.component').then(m => m.AssemblyBenchComponent) },
+  { path: 'parts/table', data: { partsTable: true }, loadComponent: () => import('@components/mech/assembly-bench/assembly-bench.component').then(m => m.AssemblyBenchComponent) },
   { path: 'parts', pathMatch: 'full', data: { partMode: 'overview' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
   { path: 'parts/categories/:categoryId', data: { partMode: 'category' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
   { path: 'parts/implementations/:id', data: { partMode: 'part' }, loadComponent: () => import('@components/mech/part-implementations/part-implementations.component').then(m => m.PartImplementationsComponent) },
