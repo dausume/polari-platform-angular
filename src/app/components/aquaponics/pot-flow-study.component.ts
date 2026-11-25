@@ -11,7 +11,19 @@ interface Variant {
   name: string;
   title: string;
   root_feed: string;
+  hydraulic_model: string;
   interfaces: string[];
+}
+interface PulseSample {
+  hours: number;
+  soil_gain_ml: number;
+  saturated_soil_ml: number;
+  remaining_dose_ml: number;
+  outlet_ml: number;
+}
+interface PulseResult {
+  dose_ml: number;
+  samples: PulseSample[];
 }
 interface Candidate {
   plants?: string[];
@@ -140,6 +152,28 @@ export class PotFlowStudyComponent implements OnInit {
   variants: Variant[] = [];
   studies: Study[] = [];
   variant = '';
+  pulse?: PulseResult;
+  pulseScenario = '';
+  get family() {
+    return this.variants.find(v => v.name === this.variant)?.hydraulic_model;
+  }
+  selectVariant(name: string) {
+    this.variant = name;
+    this.pulse = undefined;
+    const boundary = this.family === 'bottom-feed'
+      ? { primed: true } : { dose_ml: 120, delivery_hours: 1, outlet_path_mm: 40 };
+    this.pulseScenario = JSON.stringify({ medium: 'coir-perlite-mix', initial_vol: 0.30,
+      residual_vol: 0.06, alpha_per_mm: 0.012, n: 1.65, hours: 12, ...boundary }, null, 2);
+  }
+  async runPulse() {
+    await this.action(async () => {
+      this.pulse = undefined;
+      this.pulse = await firstValueFrom(this.http.post<PulseResult>(
+        this.base + '/variants/' + encodeURIComponent(this.variant) + '/soil-pulse',
+        JSON.parse(this.pulseScenario),
+      ));
+    });
+  }
   study = '';
   scenario = '';
   candidates = '';
@@ -184,7 +218,7 @@ export class PotFlowStudyComponent implements OnInit {
         ),
       ]);
       this.variants = a.variants;
-      this.variant = this.variants[0]?.name || '';
+      this.selectVariant(this.variants.find(v => v.hydraulic_model === 'bottom-feed')?.name || this.variants[0]?.name || '');
       this.studies = b.scenarios;
       if (this.studies.length) this.choose(this.studies[0].name);
     });
