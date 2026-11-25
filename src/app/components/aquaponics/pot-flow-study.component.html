@@ -1,5 +1,10 @@
 <main>
+  <bottom-feed-designer *ngIf="isDesigner; else studiesPage" [busy]="busy"
+    (cad)="download({variant: 'open-manual-bottom-fed', knobs: $event}, true)"
+    (bench)="openBench({variant: 'open-manual-bottom-fed', knobs: $event})"></bottom-feed-designer>
+  <ng-template #studiesPage>
   <h1>Self-watering pot studies</h1>
+  <a routerLink="/aquaponics/bottom-feed-design">Design a bottom-feed pot by saturation target</a>
   <section>
     <h2>Assembly</h2>
     <div class="controls">
@@ -149,6 +154,7 @@
       </div>
     </div>
   </section>
+  </ng-template>
   <p *ngIf="busy" role="status">Working…</p>
   <p *ngIf="error" role="alert" class="error">{{ error }}</p>
 </main>

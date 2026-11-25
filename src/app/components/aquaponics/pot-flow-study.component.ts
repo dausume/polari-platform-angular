@@ -2,7 +2,8 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { BottomFeedDesignerComponent } from './bottom-feed-designer.component';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { RuntimeConfigService } from '@services/runtime-config.service';
 import { freshId } from '@services/mech/assembly-bench.service';
@@ -28,7 +29,7 @@ interface PulseResult {
 interface Candidate {
   plants?: string[];
   variant: string;
-  knobs: Record<string, number>;
+  knobs: Record<string, number | string>;
 }
 interface Tier {
   plant: string;
@@ -58,7 +59,7 @@ interface Study {
 @Component({
   standalone: true,
   selector: 'pot-flow-study',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink, BottomFeedDesignerComponent],
   templateUrl: './pot-flow-study.component.html',
   styles: [
     `
@@ -207,7 +208,9 @@ export class PotFlowStudyComponent implements OnInit {
       this.changes.markForCheck();
     }
   }
+  get isDesigner() { return this.router.url.split(/[?#]/)[0] === '/aquaponics/bottom-feed-design'; }
   ngOnInit() {
+    if (this.isDesigner) return;
     void this.action(async () => {
       const [a, b] = await Promise.all([
         firstValueFrom(
