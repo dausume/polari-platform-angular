@@ -198,7 +198,7 @@
             </details>
             <div class="actions">
               <button (click)="add(false)" [disabled]="busy">Add part alone</button>
-              <a *ngIf="d.part.generated" [href]="api.cad(d.part.id)" download>FreeCAD macro</a>
+              <a *ngIf="d.part.generated" href="" (click)="$event.preventDefault(); api.downloadCad(d.part.id)">FreeCAD macro</a>
             </div>
             <h4>Intended joins</h4>
             <label *ngIf="instances(d.part.id).length"
