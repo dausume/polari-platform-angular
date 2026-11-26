@@ -61,6 +61,8 @@ export interface BenchDesign {
   name: string;
   parts: Occurrence[];
   steps: BenchStep[];
+  /** The occurrence the DOF count is relative to. Absent = the first occurrence (the checks page says so). */
+  ground?: string;
 }
 export interface SavedDesign {
   id: string;

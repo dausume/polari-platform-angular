@@ -150,6 +150,24 @@ describe('ClassRowsTableComponent - view link column', () => {
     expect(component.kindOf({ label: 'x' }, 'view')).toBe('plain');
     expect(component.kindOf({ id: 'a' }, 'label')).toBe('plain');
   });
+
+  it('view:{route} - a whole-field template opens the in-app path the row holds, unencoded, with its query', () => {
+    component.columnFormats = 'open:view:{route}';
+    component.ngOnInit();
+    expect(component.viewLink({ route: '/parts/customize' }, 'open')).toEqual({ path: '/parts/customize', query: {} });
+    expect(component.viewLink({ route: '/display/mechanical?tab=checks' }, 'open'))
+      .toEqual({ path: '/display/mechanical', query: { tab: 'checks' } });
+    expect(component.kindOf({ route: '/parts' }, 'open')).toBe('view');
+  });
+
+  it('view:{route} - anything that is not an in-app path shows no link', () => {
+    component.columnFormats = 'open:view:{route}';
+    component.ngOnInit();
+    for (const route of ['https://example.org/x', '//example.org/x', 'parts', '', null, 7]) {
+      expect(component.viewLink({ route }, 'open').path).toBe('');
+      expect(component.kindOf({ route }, 'open')).toBe('plain');
+    }
+  });
 });
 
 /**

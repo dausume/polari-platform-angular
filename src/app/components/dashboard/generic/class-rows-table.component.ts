@@ -551,21 +551,33 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
   viewLink(row: any, column: string): { path: string; query: Record<string, string> } {
     const tpl = this.formatArgs[column] || '';
     let missing = false;
+    // `view:{route}` - the WHOLE template is one field holding an in-app path ('/parts', '/display/x?tab=y'): that path is the
+    // target as written (not URL-encoded, which would turn '/' into %2F). Anything that is not an in-app path shows no link.
+    const whole = /^\{([A-Za-z0-9_]+)\}$/.exec(tpl);
+    if (whole) {
+      const v = row?.[whole[1]];
+      return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') ? this.splitRoute(v) : { path: '', query: {} };
+    }
     const filled = tpl.replace(/\{([A-Za-z0-9_]+)\}/g, (_m, f) => {
       const v = row?.[f];
       if (v === null || v === undefined || v === '') { missing = true; return ''; }
       return encodeURIComponent(String(v));
     });
-    const i = filled.indexOf('?');
-    const path = i < 0 ? filled : filled.slice(0, i);
+    const link = this.splitRoute(filled);
+    return { path: missing ? '' : link.path, query: link.query };
+  }
+
+  /** '/a/b?x=1&y=2' -> routerLink path + queryParams. */
+  private splitRoute(target: string): { path: string; query: Record<string, string> } {
+    const i = target.indexOf('?');
     const query: Record<string, string> = {};
     if (i >= 0) {
-      filled.slice(i + 1).split('&').filter(Boolean).forEach((kv) => {
+      target.slice(i + 1).split('&').filter(Boolean).forEach((kv) => {
         const j = kv.indexOf('=');
         query[decodeURIComponent(j < 0 ? kv : kv.slice(0, j))] = j < 0 ? '' : decodeURIComponent(kv.slice(j + 1));
       });
     }
-    return { path: missing ? '' : path, query };
+    return { path: i < 0 ? target : target.slice(0, i), query };
   }
 
   /** The detail view of the object a `ref` cell names: /object/<Class>/<name>; the class comes from the format argument. */

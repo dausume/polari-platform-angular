@@ -331,9 +331,30 @@ export class AssemblyBenchComponent implements OnInit {
     try {
       const next = structuredClone(this.design);
       if (step) next.steps.pop();
-      else next.parts = next.parts.filter((p) => p.id !== id);
+      else {
+        next.parts = next.parts.filter((p) => p.id !== id);
+        if (next.ground === id) delete next.ground;
+      }
       await this.apply(next);
       this.feedback = step ? 'Last join removed.' : 'Occurrence removed.';
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy = false;
+      this.changes.markForCheck();
+    }
+  }
+  /** The fixed body for the DOF count: a named occurrence, or (when none is named) the first occurrence. */
+  groundOf(): string {
+    return this.design.ground ?? this.design.parts[0]?.id ?? '';
+  }
+  async setGround(id: string) {
+    if (this.busy || this.design.ground === id) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      await this.apply({ ...structuredClone(this.design), ground: id });
+      this.feedback = 'Fixed body set.';
     } catch (e) {
       this.fail(e);
     } finally {

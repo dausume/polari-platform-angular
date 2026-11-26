@@ -1,11 +1,14 @@
 <div class="workbench">
   <aside class="rail" aria-label="Bench tools">
-    <a routerLink="/parts" class="backlink">‹ Mechanical parts</a>
+    <a routerLink="/display/mechanical" class="backlink">‹ Mechanical assembly</a>
+    <a routerLink="/parts" class="backlink">Mechanical parts</a>
     <h1>Assembly bench</h1>
     <button class="primary" (click)="open('parts')" [disabled]="loading || busy">＋ Add parts</button>
     <button (click)="open('generator')" [disabled]="loading || busy">Thread generator</button>
     <button (click)="open('saved')" [disabled]="busy">Saved assemblies</button>
     <button *ngIf="revision && !dirty" (click)="exportDesign()">Export assembly JSON</button>
+    <a *ngIf="revision && !dirty" class="button-link" routerLink="/display/mechanical"
+       [queryParams]="{ tab: 'checks', design: design.id }">Check this assembly</a>
     <button (click)="newDesign()" [disabled]="busy">New assembly</button>
   </aside>
   <main>
@@ -66,6 +69,7 @@
           <tr>
             <th>Occurrence</th>
             <th>Part</th>
+            <th title="The body every other freedom is counted against">Fixed</th>
             <th></th>
           </tr>
         </thead>
@@ -74,6 +78,11 @@
             <td class="code">{{ ref(p) }}</td>
             <td>
               <button class="link" (click)="start(p.part, p.id)">{{ partName(p.part) }}</button>
+            </td>
+            <td>
+              <input type="radio" name="bench-ground" [checked]="groundOf() === p.id" [disabled]="busy"
+                     [attr.aria-label]="'Fix ' + ref(p)" (change)="setGround(p.id)" />
+              <small *ngIf="groundOf() === p.id && !design.ground" class="muted"> default</small>
             </td>
             <td><button *ngIf="!inUse(p.id)" [disabled]="busy" (click)="remove(p.id)">Remove</button></td>
           </tr>

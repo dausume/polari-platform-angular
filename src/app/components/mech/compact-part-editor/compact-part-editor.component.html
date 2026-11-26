@@ -1,4 +1,5 @@
 <section class="editor-page">
+  <nav *ngIf="!embedded" aria-label="Part navigation"><a routerLink="/display/mechanical">Mechanical assembly</a> · <a routerLink="/parts">Mechanical parts</a> · <a routerLink="/parts/bench">Assembly bench</a></nav>
   <h1 *ngIf="!embedded">Customize a part</h1>
   <h2 *ngIf="embedded">Customize this definition</h2>
   <p>Adjust dimensions and named holes, preview the shape, and download its compact definition.</p>

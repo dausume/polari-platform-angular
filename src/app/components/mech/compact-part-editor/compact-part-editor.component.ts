@@ -1,13 +1,14 @@
 import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CompactFamily, CompactPartService, CompactPreview, CompactRecipe, parseCompactRecipe, verifyGeneratedPart } from '@services/mech/compact-part.service';
 import { SimSpaceRendererFactory } from '@services/sim-space/sim-space-renderer-factory.service';
 import { SimSpaceRenderer } from '@services/sim-space/sim-space-renderer.interface';
 import { MathShapeGeometryLibraryService } from '@services/sim-space-3d/math-shape-geometry-library.service';
 
 @Component({
-  standalone: true, selector: 'compact-part-editor', imports: [CommonModule, FormsModule],
+  standalone: true, selector: 'compact-part-editor', imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './compact-part-editor.component.html', styleUrls: ['./compact-part-editor.component.scss'],
 })
 export class CompactPartEditorComponent implements OnInit, OnChanges, AfterViewInit, OnDestroy {

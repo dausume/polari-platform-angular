@@ -34,6 +34,17 @@ a,
 .backlink {
   font-size: 0.88rem;
 }
+/* a router link that sits among the rail's buttons and reads as one */
+.button-link {
+  display: block;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color, #d5dddb);
+  border-radius: 4px;
+  text-decoration: none;
+}
+.muted {
+  color: var(--text-secondary, #5b6b6a);
+}
 main {
   padding: clamp(1rem, 3vw, 3rem);
   min-width: 0;
