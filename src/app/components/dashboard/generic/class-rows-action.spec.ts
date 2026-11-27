@@ -1,4 +1,4 @@
-import { actionRefusal, actionShown, failureWords, fillBody, fillPath, parseWeight, rowEditable } from './class-rows-action';
+import { actionRefusal, actionShown, failureWords, fillBody, fillPath, parseWeight, resultFile, rowEditable } from './class-rows-action';
 
 describe('class-rows-action (fsc-3)', () => {
   const row = { profile: 'my-fast', term: 'wires', editable: true, seeded: false, name: 'fsc-fastest' };
@@ -68,5 +68,18 @@ describe('class-rows-action (fsc-3)', () => {
       trace: { steps: [{ status: 'completed' }, { status: 'errored', executionError: 'instanceRef did not resolve' }] } })).toBe('instanceRef did not resolve');
     expect(actionRefusal({ ok: false, error: 'no' })).toBe('no');
     expect(actionRefusal(null)).toBe('');
+  });
+
+  it('resultFile: the file a solution returned, text or base64 file, from displaySummary or trace; none -> null', () => {
+    const text = resultFile({ displaySummary: { finalReturnValue: { ok: true, filename: 'd.json', content_type: 'application/json', text: '{"a":1}' } } });
+    expect(text?.filename).toBe('d.json');
+    expect(text?.contentType).toBe('application/json');
+    expect(new TextDecoder().decode(text!.bytes)).toBe('{"a":1}');
+    const bin = resultFile({ trace: { finalReturnValue: { filename: 'g/x.step', data_base64: btoa('ISO\u0001') } } });
+    expect(bin?.filename).toBe('g_x.step');
+    expect(bin?.contentType).toBe('application/octet-stream');
+    expect(Array.from(bin!.bytes)).toEqual([73, 83, 79, 1]);
+    expect(resultFile({ trace: { finalReturnValue: { ok: true } } })).toBeNull();
+    expect(resultFile(null)).toBeNull();
   });
 });

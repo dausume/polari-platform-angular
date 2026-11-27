@@ -12,10 +12,10 @@ describe('implementation evidence and downloads', () => {
     expect(implementationLabel({ kind: 'source-cad', authorship: 'reference-fixture' } as any)).toBe('Reference fixture CAD');
   });
   it('rejects asset URLs outside the expected backend route', async () => {
-    const http = { get: jasmine.createSpy('get') };
-    const service = new PartImplementationsService(http as any, {} as any);
+    const library = { run: jasmine.createSpy('run') };
+    const service = new PartImplementationsService(library as any);
     await expectAsync(service.asset({ id: 'part' } as any, { id: 'cad', download_url: 'https://other/asset', asset: { sha256: 'a'.repeat(64) } } as any)).toBeRejected();
-    expect(http.get).not.toHaveBeenCalled();
+    expect(library.run).not.toHaveBeenCalled();
   });
   it('checks generated file identity and checksum before accepting bytes', async () => {
     const bytes = new Uint8Array([80,75,3,4,1,2,3]);

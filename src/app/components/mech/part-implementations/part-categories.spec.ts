@@ -28,10 +28,10 @@ describe('mechanical category pages', () => {
     expect(groupsForCategory(groups, undefined)).toEqual([]);
   });
   it('refuses math definition links outside the category backend route', async () => {
-    const http = { get: jasmine.createSpy('get') };
-    const service = new PartCategoriesService(http as any, {} as any);
+    const library = { run: jasmine.createSpy('run') };
+    const service = new PartCategoriesService(library as any);
     await expectAsync(service.definition(category('fasteners', 'annular-spacer'), { id: 'screw', download_url: 'https://other/source' } as any)).toBeRejected();
-    expect(http.get).not.toHaveBeenCalled();
+    expect(library.run).not.toHaveBeenCalled();
   });
   it('selects the current category after loading and clears stale recipe selection on navigation', async () => {
     const params = new BehaviorSubject(convertToParamMap({ categoryId: 'fasteners' }));

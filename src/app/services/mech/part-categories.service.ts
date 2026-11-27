@@ -1,8 +1,6 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import { RuntimeConfigService } from '@services/runtime-config.service';
 import { PartImplementationGroup } from './part-implementations.service';
+import { PartLibraryRowsService, categoriesFromRows } from './part-library-rows.service';
 
 export const MECHANICAL_CATEGORY_IDS = [
   'fasteners', 'extrusions', 'linear-guides', 'rotating-drive', 'mounts-brackets',
@@ -37,16 +35,19 @@ export function groupsForCategory(groups: PartImplementationGroup[], category?: 
     group.implementations.some(node => !!node.recipe && generators.has(node.recipe.family)));
 }
 
+/** The category pages' data: MechLibrary* rows (generic CRUDE) and the mech-run-library-definition solution - the old
+ *  /api/mech/part-categories doors are no longer called. Same methods and shapes. */
 @Injectable({ providedIn: 'root' })
 export class PartCategoriesService {
-  constructor(private http: HttpClient, private config: RuntimeConfigService) {}
+  constructor(private library: PartLibraryRowsService) {}
   async definition(category: MechanicalCategory, definition: MechanicalMathDefinition): Promise<unknown> {
     const path = `/api/mech/part-categories/${encodeURIComponent(category.id)}/definitions/${encodeURIComponent(definition.id)}`;
     if (definition.download_url !== path) throw new Error('This math definition has no download route.');
-    return firstValueFrom(this.http.get<unknown>(`${this.config.getBackendBaseUrl()}${path}`));
+    const out = await this.library.run<{ text: string }>('definition', { category: category.id, definition: definition.id });
+    return JSON.parse(out.text);
   }
-  async categories(): Promise<MechanicalCategory[]> {
-    const out = await firstValueFrom(this.http.get<{ ok: boolean; categories: MechanicalCategory[] }>(`${this.config.getBackendBaseUrl()}/api/mech/part-categories`));
+  async categories(refresh = false): Promise<MechanicalCategory[]> {
+    const out = categoriesFromRows(await this.library.rows(refresh));
     if (!out.ok || !Array.isArray(out.categories)) throw new Error('Mechanical part categories unavailable.');
     return mechanicalCategories(out.categories);
   }

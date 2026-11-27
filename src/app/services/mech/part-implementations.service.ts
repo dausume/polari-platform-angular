@@ -1,8 +1,6 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import { RuntimeConfigService } from '@services/runtime-config.service';
 import { CompactRecipe } from './compact-part.service';
+import { PartLibraryRowsService, groupsFromRows } from './part-library-rows.service';
 
 export interface PartImplementation {
   id: string; label: string; kind: 'source-cad' | 'recipe' | 'derived-cad'; revision: string;
@@ -26,22 +24,28 @@ export interface PartImplementationGroup {
   reproductions?: Array<{ recipe: string; source: string; derived: string; status: string; scope: string }>;
 }
 
+/** The implementation pages' data: MechImplementation* rows (generic CRUDE) and the mech-run-library-asset solution -
+ *  the old /api/mech/implementations doors are no longer called. Same methods and shapes; the asset hash is still
+ *  checked in the browser after download. */
 @Injectable({ providedIn: 'root' })
 export class PartImplementationsService {
-  constructor(private http: HttpClient, private config: RuntimeConfigService) {}
-  async groups(): Promise<{ configured: boolean; groups: PartImplementationGroup[] }> {
-    const out = await firstValueFrom(this.http.get<{ ok: boolean; configured: boolean; groups: PartImplementationGroup[] }>(`${this.config.getBackendBaseUrl()}/api/mech/implementations`));
+  constructor(private library: PartLibraryRowsService) {}
+  async groups(refresh = false): Promise<{ configured: boolean; groups: PartImplementationGroup[] }> {
+    const out = groupsFromRows(await this.library.rows(refresh));
     if (!out.ok || !Array.isArray(out.groups)) throw new Error('Part implementations unavailable.');
     return out;
   }
   async asset(group: PartImplementationGroup, node: PartImplementation): Promise<Blob> {
     const path = `/api/mech/implementations/${encodeURIComponent(group.id)}/assets/${encodeURIComponent(node.id)}`;
     if (node.download_url !== path || !node.asset || !/^[a-f0-9]{64}$/.test(node.asset.sha256)) throw new Error('This implementation has no verified asset download.');
-    const blob = await firstValueFrom(this.http.get(`${this.config.getBackendBaseUrl()}${path}`, { responseType: 'blob' }));
-    const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    const out = await this.library.run<{ data_base64: string; content_type: string }>('asset', { group: group.id, implementation: node.id });
+    const raw = atob(out.data_base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
     const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
     if (actual !== node.asset.sha256) throw new Error('Implementation asset checksum mismatch.');
-    return blob;
+    return new Blob([bytes], { type: out.content_type || 'application/octet-stream' });
   }
 }
 
