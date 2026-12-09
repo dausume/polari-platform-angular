@@ -6,6 +6,7 @@ import { PolariService } from '@services/polari-service';
 import { DisplayEventsService } from '@services/no-code-services/display-events.service';
 import { RowActionConfig } from './class-rows-action';
 import { runRowAction } from './class-rows-action-run';
+import { fieldValue } from './class-rows-interaction';
 
 /** One typed input of a `door-form`. `name` is the key the action's body_template refers to as `{name}`. */
 export interface DoorFormField {
@@ -88,7 +89,7 @@ export class DoorFormComponent {
     if (!this.action || !this.complete || this.busy) { return; }
     this.busy = true;
     const row: Record<string, string> = {};
-    for (const f of this.fields) { row[f.name] = String(this.values[f.name] ?? '').trim(); }
+    for (const f of this.fields) { row[f.name] = fieldValue(f, this.values[f.name]); }
     runRowAction(this.http, this.polari, this.events, this.action, row).subscribe((out) => {
       this.busy = false;
       this.ok = out.ok;

@@ -2,7 +2,10 @@
  * fsc-3: the pure half of class-rows-table's EDIT and ROW-ACTION options (configured in the page seed - see module_pages_seed `_table`).
  * Unit-tested alone (class-rows-action.spec.ts).
  *
- *   editAction / rowAction: { method?, path, body_template?, then_scope?: {key, from}, label?, show_when_field? }
+ *   editAction / rowAction: { method?, path, body_template?, then_scope?: {key, from}, then_download?, label?, show_when_field? }
+ *
+ * `then_download: true` saves the file a solution returned: its finalReturnValue `{filename, content_type?, text | data_base64}`
+ * (resultFile below) - how a no-code page offers a pinned definition or CAD asset without a custom download door.
  *
  * Templating: in the path and in the body (keys AND values) `{field}` is that field of the row. A body value that is exactly `"{value}"`
  * becomes the edited number itself (not text). A body value that is exactly one `"{field}"` keeps that field's own TYPE (a boolean stays a
@@ -16,6 +19,8 @@ export interface RowActionConfig {
   body_template?: any;
   /** After the call, set page scope `key` to the response field `from`. */
   then_scope?: { key: string; from: string };
+  /** After the call, save the file the solution returned (see resultFile). */
+  then_download?: boolean;
   /** rowAction only: the button text. */
   label?: string;
   /** rowAction only: the row field that must be truthy for the button to show. */
@@ -87,6 +92,10 @@ export function failureWords(err: any): string {
  *  errored/failed), else ''. */
 export function actionRefusal(res: any): string {
   if (!res || typeof res !== 'object') { return ''; }
+  const returned = res.displaySummary?.finalReturnValue;
+  if (returned && (returned.ok === false || returned.success === false)) {
+    return String(returned.error || returned.reason || returned.refused || 'The engine declined this action.');
+  }
   const status = res.displaySummary?.status;
   if (res.ok === false || res.success === false || status === 'errored' || status === 'failed') {
     const steps: any[] = res.trace?.steps || [];
@@ -94,4 +103,21 @@ export function actionRefusal(res: any): string {
     return (bad?.executionError || res.error || res.refused || 'The action did not complete.') as string;
   }
   return '';
+}
+
+/** A file a solution returned in its finalReturnValue: `{filename, content_type?, text}` or `{filename, content_type?, data_base64}`;
+ *  null when the response carries none. Pure (the runner turns it into a Blob and saves it). */
+export function resultFile(res: any): { filename: string; contentType: string; bytes: Uint8Array } | null {
+  const r = res?.displaySummary?.finalReturnValue ?? res?.trace?.finalReturnValue;
+  if (!r || typeof r !== 'object' || typeof r.filename !== 'string' || !r.filename) { return null; }
+  const filename = r.filename.replace(/[\\/]/g, '_');
+  const contentType = typeof r.content_type === 'string' && r.content_type ? r.content_type : 'application/octet-stream';
+  if (typeof r.text === 'string') { return { filename, contentType, bytes: new TextEncoder().encode(r.text) }; }
+  if (typeof r.data_base64 === 'string') {
+    const raw = atob(r.data_base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) { bytes[i] = raw.charCodeAt(i); }
+    return { filename, contentType, bytes };
+  }
+  return null;
 }

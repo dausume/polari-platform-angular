@@ -1,3 +1,4 @@
+import { fetchData } from './data-source';
 import { CommonModule } from '@angular/common';
 import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -50,7 +51,7 @@ import {
   `],
 })
 export class ApiStructuredPanelComponent implements OnInit, OnChanges {
-  /** Backend path starting with '/'. Required. */
+  /** Backend path starting with '/', or (cpc A3) `solution:<name>?input=value#pick`. Required. */
   @Input() path = '';
   /** Optional heading. */
   @Input() title = '';
@@ -92,8 +93,8 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
     }
     const path = this.path;
     this.loading = true;
-    const url = this.polariService.getBackendBaseUrl() + path;
-    this.http.get<any>(url, this.polariService.backendRequestOptions).subscribe({
+    // cpc A3: `solution:<name>?..#pick` runs that solution instead of a GET (data-source.ts).
+    fetchData(this.http, this.polariService, path).subscribe({
       next: (body: any) => {
         if (path !== this.path) { return; }
         this.loading = false;

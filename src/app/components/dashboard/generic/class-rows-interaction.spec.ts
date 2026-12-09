@@ -1,4 +1,4 @@
-import { fixedText, clickIsOnControl, fieldText, hasBlankParam, nextSelection } from './class-rows-interaction';
+import { fixedText, clickIsOnControl, fieldText, hasBlankParam, nextSelection, percentText, searchRows } from './class-rows-interaction';
 
 describe('class-rows-interaction (fsc-3)', () => {
   it('hasBlankParam: an unpicked scope leaves an empty value in the query', () => {
@@ -49,5 +49,23 @@ describe('class-rows-interaction (fsc-3)', () => {
     expect(fixedText('0.04', undefined)).toBe('0.0');
     expect(fixedText('n/a')).toBe('n/a');
     expect(fixedText('')).toBe('');
+  });
+
+  it('cpc A4 searchRows: every word must appear in some shown column, case-insensitive', () => {
+    const rows = [{ id: 'iso4762-M3x12', name: 'ISO 4762 M3x12', family: 'iso4762' }, { id: 'iso4032-M3', name: 'ISO 4032 M3', family: 'iso4032' }];
+    expect(searchRows(rows, ['id', 'name'], '').length).toBe(2);
+    expect(searchRows(rows, ['id', 'name'], 'm3 4762').map((r) => r.id)).toEqual(['iso4762-M3x12']);
+    expect(searchRows(rows, ['name'], 'iso4032').length).toBe(0);   // family not shown -> not searched
+  });
+
+  it('cpc A6 percentText: fraction to percent, non-numbers unchanged', () => {
+    expect(percentText('0.4567', undefined)).toBe('45.7%');
+    expect(percentText('1', '0')).toBe('100%');
+    expect(percentText('n/a', undefined)).toBe('n/a');
+  });
+
+  it('cpc A3 hasBlankParam ignores a solution path\'s #pick', () => {
+    expect(hasBlankParam('solution:mech-run-bench-inspect?part=#features')).toBeTrue();
+    expect(hasBlankParam('solution:mech-run-bench-inspect?part=iso4762-M3x12#features')).toBeFalse();
   });
 });
