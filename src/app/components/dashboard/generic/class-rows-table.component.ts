@@ -6,13 +6,14 @@ import { Router, RouterModule } from '@angular/router';
 import { CRUDEservicesManager } from '@services/crude-services-manager';
 import { AuthSessionService } from '@services/auth/auth-session.service';
 import { escapeSpent } from './escape-first';
+import { fetchData, isSolutionPath, payloadRows } from './data-source';
 import { friendlyError } from './friendly-error';
 import { PeopleService } from '@services/people.service';
 import { KatexDisplayComponent } from '@components/shared/katex-display/katex-display.component';
 import { CodeBlockComponent } from '@components/shared/code-block/code-block.component';
 import { PolariService } from '@services/polari-service';
 import { DisplayEventsService } from '@services/no-code-services/display-events.service';
-import { clickIsOnControl, fieldText, fixedText, hasBlankParam, nextSelection } from './class-rows-interaction';
+import { clickIsOnControl, fieldText, fixedText, hasBlankParam, nextSelection, percentText, searchRows } from './class-rows-interaction';
 import { RowActionConfig, actionShown, parseWeight, rowEditable } from './class-rows-action';
 import { runRowAction } from './class-rows-action-run';
 
@@ -38,17 +39,20 @@ import { runRowAction } from './class-rows-action-run';
   template: `
     <!-- td-5: what a row action answered (or why it was refused) sits ABOVE the table and outside its scroll box, so it is seen without scrolling -->
     <p *ngIf="message" class="message" [class.bad]="messageBad" role="status">{{ message }}</p>
+    <!-- cpc A4: optional search box - narrows the rows already read to those with every typed word in some shown cell -->
+    <input *ngIf="searchable" type="search" class="search" [placeholder]="searchPlaceholder || 'Search'" [value]="searchText"
+           (input)="searchText = $any($event.target).value" aria-label="Search the rows">
     <div class="class-rows-table" [class.scrolls]="maxHeight > 0" [style.max-height.px]="maxHeight > 0 ? maxHeight : null">
       <div *ngIf="loading" class="state"><mat-spinner diameter="28"></mat-spinner></div>
       <div *ngIf="error" class="state error" [title]="errorDetail">{{ error }}
         <button *ngIf="errorSignIn" type="button" class="signin" (click)="signIn()">Sign in</button>
       </div>
-      <table *ngIf="!loading && !error && rows.length > 0">
+      <table *ngIf="!loading && !error && shownRows.length > 0">
         <thead>
-          <tr><th *ngFor="let column of activeColumns">{{ label(column) }}</th><th *ngIf="rowAction"></th></tr>
+          <tr><th *ngFor="let column of activeColumns">{{ label(column) }}</th><th *ngIf="rowButtons.length"></th></tr>
         </thead>
         <tbody>
-          <tr *ngFor="let row of rows; let i = index"
+          <tr *ngFor="let row of shownRows; let i = index"
               [class.clickable]="clickable" [class.selected]="isSelected(row)"
               [attr.tabindex]="clickable ? 0 : null" [attr.aria-selected]="selectScope ? isSelected(row) : null"
               (click)="onRowClick(row, $event)" (keydown.enter)="onRowClick(row, $event)">
@@ -84,8 +88,10 @@ import { runRowAction } from './class-rows-action-run';
               </ng-container>
               <button *ngIf="isLong(row, column)" type="button" class="more" (click)="toggle(i, column)">{{ isExpanded(i, column) ? 'less' : 'more' }}</button>
             </td>
-            <td *ngIf="rowAction" class="row-action">
-              <button *ngIf="actionAllowed(row)" type="button" class="act" [disabled]="busy" (click)="runRowAction(row)">{{ rowAction.label || 'Do' }}</button>
+            <td *ngIf="rowButtons.length" class="row-action">
+              <ng-container *ngFor="let a of rowButtons">
+                <button *ngIf="actionAllowed(row, a)" type="button" class="act" [disabled]="busy" (click)="runRowAction(row, a)">{{ a.label || 'Do' }}</button>
+              </ng-container>
             </td>
           </tr>
         </tbody>
@@ -93,6 +99,7 @@ import { runRowAction } from './class-rows-action-run';
       <div *ngIf="!loading && !error && rows.length === 0" class="state">
         {{ emptyText || ('No ' + className + ' rows.') }}
       </div>
+      <div *ngIf="!loading && !error && rows.length > 0 && shownRows.length === 0" class="state">No row matches the search.</div>
     </div>
   `,
   styles: [`
@@ -142,6 +149,7 @@ import { runRowAction } from './class-rows-action-run';
       color: var(--text-secondary, #666);
     }
     .state { padding: 16px; color: var(--text-secondary, #666); }
+    .search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 6px 8px; }
     .state.error { color: var(--error-text, #b3261e); }
   `],
 })
@@ -205,9 +213,12 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
    * set this REPLACES the CRUDE `className` read; `columns`,
    * `columnFormats`, `filterField`/`filterValue` and `maxRows` all still
    * apply to the rows that come back, so a computed table is configured
-   * exactly like a live-class one.
+   * exactly like a live-class one. cpc A3: `solution:<name>?input=value&...#pick` runs that seeded solution
+   * (POST /executeSolutionStepped) and lists its rows instead - see data-source.ts.
    */
   @Input() dataPath = '';
+  /** Refresh CRUDE-backed tables after an engine action updates persisted rows. */
+  @Input() refreshKey = '';
 
   /**
    * fsc-3 ROW INTERACTION (all optional; a table without them behaves exactly as before).
@@ -229,6 +240,11 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
 
   /** Cap the table's height in px (0 = no cap): it scrolls inside its own box and its header row stays in view. For a long ranked list that must not push the rest of the page down. */
   @Input() maxHeight = 0;
+  /** cpc A4: show a search box; typed words narrow the rows (case-insensitive, every word must appear in some shown column).
+   *  Client-side over the rows already read, so it works the same for CRUDE, GET and solution-backed tables. */
+  @Input() searchable = false;
+  @Input() searchPlaceholder = '';
+  searchText = '';
 
   /**
    * fsc-3 EDITING (all optional). `editFields` = csv of NUMERIC columns shown as input boxes; leaving a box (or Enter) calls `editAction`
@@ -244,6 +260,12 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
   @Input() editEnabledField = '';
   @Input() editSignedField = '';
   @Input() rowAction: RowActionConfig | null = null;
+  /** cpc A5: more buttons per row (e.g. Download CAD + Download assembly + Save to bench), each a RowActionConfig, after `rowAction`. */
+  @Input() rowActions: RowActionConfig[] = [];
+
+  get rowButtons(): RowActionConfig[] {
+    return [this.rowAction, ...(this.rowActions || [])].filter((a): a is RowActionConfig => !!a);
+  }
 
   /** The last edit / action outcome in words, and whether a call is in flight. */
   message = '';
@@ -311,10 +333,16 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
 
   signIn(): void { void this.authSession.login(); }
 
+  /** cpc A4: the rows on screen - all of them, or those matching every typed search word. */
+  get shownRows(): any[] {
+    return searchRows(this.rows, this.activeColumns, this.searchText);
+  }
+
   /** fsc-3: the page re-substitutes a table's inputs in place (a scope changed): a new dataPath fetches again, a new selectedValue only re-marks the row. */
   ngOnChanges(changes: SimpleChanges): void {
-    const c = changes['dataPath'];
-    if (c && !c.firstChange && c.currentValue !== c.previousValue) {
+    const reload = ['dataPath', 'refreshKey', 'className', 'filterField', 'filterValue']
+      .some(key => { const c = changes[key]; return c && !c.firstChange && c.currentValue !== c.previousValue; });
+    if (reload) {
       this.loading = true;
       this.error = null;
       this.ngOnInit();
@@ -339,12 +367,10 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
       // dev server/router serves index.html back and the JSON parse fails
       // with "Unrecognized token '<'". Same pattern as named-graph-panel and
       // api-svg-panel's dataPath fetches.
-      const url = /^https?:\/\//.test(this.dataPath)
-        ? this.dataPath
-        : this.polariService.getBackendBaseUrl() + this.dataPath;
-      this.http.get<any>(url, this.polariService.backendRequestOptions).subscribe({
+      // cpc A3: a `solution:<name>?..#pick` dataPath runs that solution instead of a GET (data-source.ts).
+      fetchData(this.http, this.polariService, this.dataPath).subscribe({
         next: (payload: any) => {
-          const rows = Array.isArray(payload) ? payload : (payload?.rows ?? []);
+          const rows = payloadRows(payload, isSolutionPath(this.dataPath));
           if (payload && payload.ok === false) {
             this.loading = false;
             this.error = payload.error || `GET ${this.dataPath} refused.`;
@@ -467,6 +493,8 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
     if (f === 'sha') { return raw.length > 12 ? `${raw.slice(0, 10)}…` : raw; }
     /** `fixed` (e.g. `score:fixed:1`): a number shown with that many decimals (default 1); the tooltip keeps the precise value. */
     if (f === 'fixed') { return fixedText(raw, this.formatArgs[column]); }
+    /** cpc A6 `percent` (e.g. `worst_water:percent:1`): a 0-1 fraction shown as a percentage (default 1 decimal); tooltip keeps the raw value. */
+    if (f === 'percent') { return percentText(raw, this.formatArgs[column]); }
     return raw;
   }
 
@@ -494,8 +522,8 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
     return !!this.editSignedField && rowEditable(row, this.editSignedField);
   }
 
-  actionAllowed(row: any): boolean {
-    return actionShown(row, this.rowAction);
+  actionAllowed(row: any, action: RowActionConfig | null = this.rowAction): boolean {
+    return actionShown(row, action);
   }
 
   /** An edit box was left: send the number to the configured door. */
@@ -511,8 +539,8 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
     this.call(this.editAction, row, n);
   }
 
-  runRowAction(row: any): void {
-    this.call(this.rowAction, row);
+  runRowAction(row: any, action: RowActionConfig | null = this.rowAction): void {
+    this.call(action, row);
   }
 
   private say(text: string, bad: boolean): void { this.message = text; this.messageBad = bad; }
@@ -528,8 +556,9 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
         this.ngOnInit();
         return;
       }
-      this.say(action === this.rowAction ? 'Done.' : 'Saved.', false);
-      if (action === this.rowAction) { this.loading = true; this.ngOnInit(); }   // the acted-on table shows the new state too
+      const isRowButton = action !== this.editAction;
+      this.say(isRowButton ? 'Done.' : 'Saved.', false);
+      if (isRowButton) { this.loading = true; this.ngOnInit(); }   // the acted-on table shows the new state too
     });
   }
 
@@ -551,21 +580,33 @@ export class ClassRowsTableComponent implements OnInit, OnChanges {
   viewLink(row: any, column: string): { path: string; query: Record<string, string> } {
     const tpl = this.formatArgs[column] || '';
     let missing = false;
+    // `view:{route}` - the WHOLE template is one field holding an in-app path ('/parts', '/display/x?tab=y'): that path is the
+    // target as written (not URL-encoded, which would turn '/' into %2F). Anything that is not an in-app path shows no link.
+    const whole = /^\{([A-Za-z0-9_]+)\}$/.exec(tpl);
+    if (whole) {
+      const v = row?.[whole[1]];
+      return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') ? this.splitRoute(v) : { path: '', query: {} };
+    }
     const filled = tpl.replace(/\{([A-Za-z0-9_]+)\}/g, (_m, f) => {
       const v = row?.[f];
       if (v === null || v === undefined || v === '') { missing = true; return ''; }
       return encodeURIComponent(String(v));
     });
-    const i = filled.indexOf('?');
-    const path = i < 0 ? filled : filled.slice(0, i);
+    const link = this.splitRoute(filled);
+    return { path: missing ? '' : link.path, query: link.query };
+  }
+
+  /** '/a/b?x=1&y=2' -> routerLink path + queryParams. */
+  private splitRoute(target: string): { path: string; query: Record<string, string> } {
+    const i = target.indexOf('?');
     const query: Record<string, string> = {};
     if (i >= 0) {
-      filled.slice(i + 1).split('&').filter(Boolean).forEach((kv) => {
+      target.slice(i + 1).split('&').filter(Boolean).forEach((kv) => {
         const j = kv.indexOf('=');
         query[decodeURIComponent(j < 0 ? kv : kv.slice(0, j))] = j < 0 ? '' : decodeURIComponent(kv.slice(j + 1));
       });
     }
-    return { path: missing ? '' : path, query };
+    return { path: i < 0 ? target : target.slice(0, i), query };
   }
 
   /** The detail view of the object a `ref` cell names: /object/<Class>/<name>; the class comes from the format argument. */

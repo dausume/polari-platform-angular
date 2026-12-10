@@ -9,7 +9,7 @@
  * or an empty path segment (`/api/profiles//terms`) - a scope nothing has picked yet.
  */
 export function hasBlankParam(path: string): boolean {
-  const [route, q] = (path || '').split('?');
+  const [route, q] = (path || '').split('#')[0].split('?');      // cpc A3: a solution path's `#pick` is not part of the last input
   if (/^[a-z]+:\/\//i.test(route) ? /\/\//.test(route.replace(/^[a-z]+:\/\//i, '')) : /\/\//.test(route)) { return true; }
   if (!q) { return false; }
   return q.split('&').some((kv) => kv.length > 0 && /^[^=]+=$/.test(kv));
@@ -44,4 +44,30 @@ export function fixedText(raw: string, decimals?: string | number): string {
   const k = decimals === undefined || decimals === null || decimals === '' ? 1 : Math.floor(Number(decimals));
   const d = isFinite(k) ? Math.max(0, Math.min(8, k)) : 1;
   return n.toFixed(d);
+}
+
+/** cpc A4: rows whose shown columns contain every whitespace-separated word of `text` (case-insensitive); all rows when `text` is blank. */
+export function searchRows(rows: any[], columns: string[], text: string): any[] {
+  const words = (text || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) { return rows || []; }
+  return (rows || []).filter((row) => {
+    const hay = columns.map((c) => fieldText(row, c).toLowerCase()).join(' \u0000 ');
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** cpc A6: a 0-1 fraction as a percentage with `digits` decimals (default 1); non-numbers pass through unchanged. */
+export function percentText(raw: string, digits?: string): string {
+  const n = Number(raw);
+  if (raw === '' || !Number.isFinite(n)) { return raw; }
+  const d = digits !== undefined && digits !== '' && Number.isInteger(Number(digits)) ? Math.max(0, Math.min(6, Number(digits))) : 1;
+  return (n * 100).toFixed(d) + '%';
+}
+
+/** cpc A7: a field's value as sent - trimmed text; a `number` field's text as a NUMBER when it parses (a door / solution
+ *  checking "finite numbers" gets one), else the text unchanged so the door can say why it is refused. */
+export function fieldValue(f: { type?: string }, raw: any): any {
+  const text = String(raw ?? '').trim();
+  if (f.type === 'number' && text !== '' && Number.isFinite(Number(text))) { return Number(text); }
+  return text;
 }

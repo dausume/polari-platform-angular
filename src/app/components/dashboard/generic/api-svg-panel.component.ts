@@ -39,7 +39,7 @@ interface SvgMarker { x: number; y: number; label?: string; severity?: string; }
           </label>
         </div>
         <div class="svg-stage" *ngIf="svgHtml; else noSvg">
-          <div class="svg-host" [innerHTML]="svgHtml"></div>
+          <div class="svg-host" [attr.data-focus]="focus || null" [innerHTML]="svgHtml"></div>
           <svg class="svg-overlay" *ngIf="markers.length && viewBox" [attr.viewBox]="viewBox" preserveAspectRatio="xMidYMid meet">
             <circle *ngFor="let m of markers" [attr.cx]="m.x" [attr.cy]="m.y" r="2.4"
                     [attr.fill]="severityColor(m.severity)" stroke="#000" stroke-width="0.3" fill-opacity="0.85">
@@ -68,12 +68,19 @@ interface SvgMarker { x: number; y: number; label?: string; severity?: string; }
   `],
 })
 export class ApiSvgPanelComponent implements OnInit, OnChanges {
-  /** GET returning `{items:[{label,url}]}`, `{url}`, or a raw SVG document. Required. */
+  /** GET returning `{items:[{label,url}]}`, `{url}`, a raw SVG document, or (mns-1) a CRUDE `/<Class>` whose rows
+   *  carry `svg_text`. Required. */
   @Input() dataPath = '';
   /** Optional GET returning `{items:[{x,y,label,severity}]}` — drawn over the SVG when its viewBox is known. */
   @Input() markersPath = '';
+  /** mns-2: optional focus key (usually a page scope, `{scope:part}`), set as `data-focus` on the drawing's host.
+   *  A drawing that classes its parts (e.g. `p-reducers`, `k-planetary`) carries its own CSS that dims every part
+   *  outside the focused class; a drawing without such CSS is unaffected. No reload: the attribute just changes. */
+  @Input() focus = '';
 
   items: SvgItem[] = [];
+  /** mns-1: drawings carried inline by CRUDE rows (`svg_text`), keyed by their item url `inline:<name>`. */
+  private inline: Record<string, string> = {};
   selected = '';
   svgHtml: SafeHtml | null = null;
   viewBox = '';
@@ -117,6 +124,22 @@ export class ApiSvgPanelComponent implements OnInit, OnChanges {
           this.error = `GET ${path}: not JSON and not an SVG document`;
           return;
         }
+        // mns-1: a row class whose rows carry their own drawing (`svg_text`, e.g. MechSchematicView) read through the
+        // generic CRUDE door `/<Class>` — `[{<Class>: [{data: [rows]}]}]`; each row is one selectable drawing
+        // (label = row.label || row.name), inlined from the row itself: no per-drawing GET, no custom door.
+        const crudeRows = this.crudeSvgRows(body);
+        if (crudeRows) {
+          if (!crudeRows.length) { this.emptyText = 'No drawing matches the current picks (pick a row in each selector, or build the drawings first).'; return; }
+          this.inline = {};
+          this.items = crudeRows.map((r: any) => {
+            const key = 'inline:' + (r.name ?? r.id);
+            this.inline[key] = String(r.svg_text);
+            return { label: String(r.label || r.name), url: key };
+          });
+          this.selected = this.items[0].url;
+          this.fetchSvg(this.selected);
+          return;
+        }
         if (!body || body.ok === false) { this.error = (body && (body.error || body.refusal)) || `GET ${path}: not ok`; return; }
         if (Array.isArray(body.items) && body.items.length) {
           this.items = body.items;
@@ -141,7 +164,29 @@ export class ApiSvgPanelComponent implements OnInit, OnChanges {
 
   onSelect(url: string): void { this.fetchSvg(url); }
 
+  /** mns-1: rows with an `svg_text` field from a CRUDE `/<Class>` body, or null when the body is not that shape. */
+  private crudeSvgRows(body: any): any[] | null {
+    if (!Array.isArray(body) || !body.length || typeof body[0] !== 'object') { return null; }
+    const rows: any[] = [];
+    for (const wrap of body) {
+      for (const cls of Object.keys(wrap || {})) {
+        for (const part of (Array.isArray(wrap[cls]) ? wrap[cls] : [])) {
+          for (const r of (part && Array.isArray(part.data) ? part.data : [])) {
+            if (r && typeof r.svg_text === 'string' && r.svg_text.trim().startsWith('<')) { rows.push(r); }
+          }
+        }
+      }
+    }
+    rows.sort((a, b) => String(a.label || a.name).localeCompare(String(b.label || b.name)));
+    return rows;
+  }
+
   private fetchSvg(url: string): void {
+    if (url.startsWith('inline:') && this.inline[url] !== undefined) {
+      this.applySvg(this.inline[url]);
+      this.loadMarkers();
+      return;
+    }
     const full = /^https?:\/\//.test(url) ? url : this.base() + url;
     this.http.get(full, { responseType: 'text' }).subscribe({
       next: (text: string) => { this.applySvg(text); this.loadMarkers(); },
