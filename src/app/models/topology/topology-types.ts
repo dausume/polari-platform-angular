@@ -93,6 +93,13 @@ export interface TopologyInstance {
   replicas: number;
   envTier: string;
   machineName: string;
+  /** 'declared' (the row names it), 'observed' (the device that reports running it; the row names none) or '' */
+  machineSource?: 'declared' | 'observed' | '';
+  /** the container of the device report that placed it, and when that report was made */
+  observedContainer?: string;
+  observedAt?: string;
+  /** several devices report running it: none is picked */
+  observedCandidates?: string[];
   placementConstraint: string;
   dbBackend: string;
   imageTag: string;
