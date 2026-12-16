@@ -5,10 +5,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 
-import { PolariService } from '@services/polari-service';
 import { MotorsService } from '@services/motors.service';
 import { SimSpaceRendererFactory }
   from '@services/sim-space/sim-space-renderer-factory.service';
@@ -16,7 +13,7 @@ import { SimSpaceService } from '@services/sim-space/sim-space.service';
 
 /**
  * viz-2: ONE 3D canvas for the clock views — visualization LAYERS
- * (rows from /api/motors/clock-scene/{view}) that switch with the
+ * (rows from the motors-run-read-clock-scene solution) that switch with the
  * discipline tab and STACK in any combination:
  *
  *   part-coloring  -> colorOverride per body (later layer wins)
@@ -151,9 +148,7 @@ export class ClockSceneComponent
   currentPhase = '';
   private seqIndex = 0;
 
-  constructor(private http: HttpClient,
-              private polariService: PolariService,
-              private motors: MotorsService,
+  constructor(private motors: MotorsService,
               private simSpaces: SimSpaceService,
               private rendererFactory: SimSpaceRendererFactory) {}
 
@@ -216,11 +211,7 @@ export class ClockSceneComponent
     const source = String(geom?.historySource || 'm1-sequence');
     const route = source === 'm2-rotation'
       ? 'm2-rotation' : 'm1-sequence';
-    const url = `${this.polariService.getBackendBaseUrl()}` +
-      `/api/motors/${route}/${design}?steps=12`;
-    this.seq = await firstValueFrom(this.http.get<any>(
-      url, this.polariService.backendRequestOptions))
-      .catch((err) => err?.error ?? { ok: false });
+    this.seq = await this.motors.sequence(route, design, 12);
     this.seqIndex = 0; this.stepsSoFar = 0;
     this.theta = 0; this.currentPhase = '';
   }
@@ -237,15 +228,7 @@ export class ClockSceneComponent
 
   private async reload(): Promise<void> {
     if (!this.view) { return; }
-    const qs = this.sceneName
-      ? `?scene=${encodeURIComponent(this.sceneName)}` : '';
-    const url = `${this.polariService.getBackendBaseUrl()}` +
-      `/api/motors/clock-scene/${this.view}${qs}`;
-    this.scene = await firstValueFrom(this.http.get<any>(
-      url, this.polariService.backendRequestOptions))
-      .catch((err) => err?.error ?? {
-        ok: false, refusal: 'clock-scene unreachable — is the ' +
-          'motors module online?' });
+    this.scene = await this.motors.clockScene(this.view, this.sceneName || undefined);
     if (!this.scene?.ok) { return; }
     this.sceneName = this.scene.scene || '';
     this.enabled = new Set(this.scene.layers
