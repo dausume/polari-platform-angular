@@ -1,0 +1,160 @@
+<main>
+  <bottom-feed-designer *ngIf="isDesigner; else studiesPage" [busy]="busy"
+    (cad)="download({variant: 'open-manual-bottom-fed', knobs: $event}, true)"
+    (bench)="openBench({variant: 'open-manual-bottom-fed', knobs: $event})"></bottom-feed-designer>
+  <ng-template #studiesPage>
+  <h1>Self-watering pot studies</h1>
+  <a routerLink="/aquaponics/bottom-feed-design">Design a bottom-feed pot by saturation target</a>
+  <section>
+    <h2>Assembly</h2>
+    <div class="controls">
+      <label
+        >Pot variant<select [ngModel]="variant" (ngModelChange)="selectVariant($event)" [disabled]="busy">
+          <option *ngFor="let v of variants" [value]="v.name">
+            {{ v.title }}
+          </option>
+        </select></label
+      >
+      <button
+        class="primary"
+        [disabled]="busy || !variant"
+        (click)="openBench()"
+      >
+        Save a copy to Assembly Bench
+      </button>
+      <button
+        [disabled]="busy || !variant"
+        (click)="download({ variant: variant, knobs: {} }, true)"
+      >
+        Download FreeCAD macro
+      </button>
+    </div>
+    <p>
+      Each fill opening and overflow specifies a screen. The open-soil variant caps the fill tube. The covered variants add a rim lid and stem collar. Insect exclusion requires physical testing.
+    </p>
+  </section>
+  <section *ngIf="family === 'bottom-feed' || family === 'aqueduct'">
+    <h2>{{ family === 'bottom-feed' ? 'Bottom-feed dose' : 'Aqueduct throughflow' }}</h2>
+    <p *ngIf="family === 'bottom-feed'">A quick fill applies a falling water head beneath the soil. Omit dose_ml to fill the straight tube to its top.</p>
+    <p *ngIf="family === 'aqueduct'">Water enters above or inside the soil and can leave through the screened outlet near the base.</p>
+    <label>Soil and delivery inputs (illustrative retention parameters)
+      <textarea rows="7" [(ngModel)]="pulseScenario" (ngModelChange)="pulse = undefined" [disabled]="busy"></textarea>
+    </label>
+    <button class="primary" (click)="runPulse()" [disabled]="busy">Simulate soil wetting</button>
+    <div class="scroll" *ngIf="pulse as p">
+      <p>Delivered dose {{ p.dose_ml | number:'1.1-1' }} mL. Saturation is averaged across each horizontal soil layer.</p>
+      <table>
+        <thead><tr><th>Hours</th><th>Soil water gain (mL)</th><th>Saturated soil (mL)</th><th>Outlet (mL)</th></tr></thead>
+        <tbody><tr *ngFor="let s of p.samples"><td>{{ s.hours | number:'1.0-2' }}</td><td>{{ s.soil_gain_ml | number:'1.1-1' }}</td><td>{{ s.saturated_soil_ml | number:'1.1-1' }}</td><td>{{ s.outlet_ml | number:'1.1-1' }}</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <section>
+    <h2>Tower simulation</h2>
+    <div class="controls">
+      <label
+        >Scenario<select [ngModel]="study" (ngModelChange)="choose($event)">
+          <option *ngFor="let s of studies" [value]="s.name">
+            {{ s.title }}
+          </option>
+        </select></label
+      >
+      <label
+        >Rank by<select [(ngModel)]="objective" (ngModelChange)="clear()">
+          <option value="worst_nutrient">Lowest nutrient demand served</option>
+          <option value="worst_water">Lowest water demand served</option>
+          <option value="catch_l">Least unreturned drainage</option>
+        </select></label
+      >
+      <button class="primary" [disabled]="busy || !study" (click)="compare()">
+        Compare designs
+      </button>
+    </div>
+    <details>
+      <summary>Edit tier plantings, feed schedule and candidates</summary>
+      <label
+        >Scenario JSON<textarea
+          rows="15"
+          [(ngModel)]="scenario"
+          (ngModelChange)="clear()"
+        ></textarea>
+      </label>
+      <label
+        >Candidate variants, dimensions and optional plant order<textarea
+          rows="8"
+          [(ngModel)]="candidates"
+          (ngModelChange)="clear()"
+        ></textarea>
+      </label>
+    </details>
+    <p>
+      Results estimate water and dissolved nutrient availability using
+      well-mixed root and sump volumes. Percentages are relative to the selected
+      plant demand.
+    </p>
+    <div *ngIf="ranking.length" class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Candidate</th>
+            <th>Worst tier water</th>
+            <th>Lowest nutrient across tiers</th>
+            <th>Unreturned drainage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of ranking">
+            <td>
+              <button (click)="active = row">
+                {{ row.candidate.variant }} · {{ row.candidate.knobs | json }}
+                <small *ngIf="row.candidate.plants as plants">{{ plants.join(" → ") }}</small>
+              </button>
+            </td>
+            <td>{{ row.result.worst_water | percent: "1.0-1" }}</td>
+            <td>{{ row.result.worst_nutrient | percent: "1.0-1" }}</td>
+            <td>{{ row.result.catch_l | number: "1.2-2" }} L</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="active as a">
+      <h3>{{ a.candidate.variant }} by tier</h3>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Plant</th>
+              <th>Water served</th>
+              <th>Overflow</th>
+              <th>Nutrient demand served</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let t of a.result.tiers; index as i">
+              <td>{{ i + 1 }} · {{ t.plant }}</td>
+              <td>{{ t.water_served | percent: "1.0-1" }}</td>
+              <td>{{ t.overflow_l | number: "1.2-2" }} L</td>
+              <td>
+                <small *ngFor="let n of t.nutrient_served | keyvalue"
+                  >{{ n.key }} · {{ n.value | percent: "1.0-1" }}</small
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="controls">
+        <button [disabled]="busy" (click)="download(a.candidate, true)">
+          Download candidate CAD</button
+        ><button [disabled]="busy" (click)="download(a.candidate, false)">
+          Download candidate assembly</button
+        ><button [disabled]="busy" (click)="openBench(a.candidate)">
+          Open candidate in Assembly Bench
+        </button>
+      </div>
+    </div>
+  </section>
+  </ng-template>
+  <p *ngIf="busy" role="status">Working…</p>
+  <p *ngIf="error" role="alert" class="error">{{ error }}</p>
+</main>

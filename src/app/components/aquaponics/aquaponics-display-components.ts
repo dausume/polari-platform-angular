@@ -1,3 +1,4 @@
+import { PotFlowStudyComponent } from './pot-flow-study.component';
 import { registerDisplayComponent } from '@models/dashboards/ComponentRegistry';
 import { PotGeometryEditorComponent } from './pot-geometry-editor.component';
 import { SimSpaceViewerComponent } from '@components/sim-space/sim-space-viewer/sim-space-viewer.component';
@@ -13,6 +14,11 @@ let registered = false;
 export function registerAquaponicsDisplayComponents(): void {
   if (registered) return;
   registered = true;
+  registerDisplayComponent('pot-flow-study', PotFlowStudyComponent, {
+    displayName: 'Self-watering pot studies',
+    description: 'Compare tower flow and open a pot assembly in the Bench.',
+    defaultInputs: {},
+  });
 
   registerDisplayComponent(
     'pot-geometry-editor', PotGeometryEditorComponent, {

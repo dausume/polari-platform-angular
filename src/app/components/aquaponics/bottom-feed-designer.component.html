@@ -1,0 +1,36 @@
+<a routerLink="/aquaponics/pot-flow">← Pot studies</a>
+<h1>Bottom-feed pot designer</h1>
+<p>Size one quick fill for the share of the growing medium you want saturated at equilibrium.</p>
+<div class="layout">
+  <section class="controls" aria-label="Design settings">
+    <h2>Design inputs</h2>
+    <label for="target">Target saturated soil volume</label>
+    <div class="target"><input id="target" type="number" min="1" max="95" step="0.1" [(ngModel)]="target" (ngModelChange)="resize()"> %</div>
+    <input aria-label="Target saturation slider" type="range" min="1" max="95" step="0.1" [(ngModel)]="target" (ngModelChange)="resize()">
+    <div class="ends"><button (click)="target=1; resize()">1% minimum</button><button (click)="target=95; resize()">95% maximum</button></div>
+    <label>Growing medium<select [ngModel]="medium" (ngModelChange)="changeMedium($event)"><option value="coir-perlite-mix">Coir and perlite</option><option value="sandy-loam">Sandy loam</option></select></label>
+    <label>Initial water content (volume fraction)<input type="number" step="0.01" [(ngModel)]="initial" (ngModelChange)="resize()"></label>
+    <label>Pot scale<input type="number" min="0.65" max="1.6" step="0.05" [(ngModel)]="scale" (ngModelChange)="resize()"></label>
+  </section>
+  <section class="figure" aria-label="Channel geometry">
+    <h2>Fill channel <span *ngIf="geometry as g">/ {{ g.channel.profile }}</span></h2>
+    <canvas #plan width="640" height="500" role="img" [attr.aria-label]="'Top view of pot and '+(geometry?.channel?.profile || '')+' fill channel'"></canvas>
+    <p class="legend"><i></i> Growing medium <i class="water"></i> Fill channel</p>
+    <dl *ngIf="geometry as g">
+      <div><dt>Full dose after priming</dt><dd>{{ g.channel.usable_ml | number:'1.0-1' }} mL</dd></div>
+      <div><dt>Soil water gain at equilibrium</dt><dd>{{ g.channel.equilibrium_gain_ml | number:'1.0-1' }} mL</dd></div>
+      <div><dt>Water left in channel</dt><dd>{{ g.channel.usable_ml - g.channel.equilibrium_gain_ml | number:'1.0-1' }} mL</dd></div>
+    </dl>
+  </section>
+</div>
+<p role="alert" *ngIf="error">{{ error }}</p><p role="status" *ngIf="sizing">Sizing channel…</p>
+<section *ngIf="geometry">
+  <div class="actions"><button (click)="bench.emit(knobs)" [disabled]="busy">Save to Assembly Bench</button><button (click)="cad.emit(knobs)" [disabled]="busy">Download FreeCAD macro</button><button (click)="downloadDefinition()">Download math definition</button></div>
+  <h2>Single-fill trial</h2>
+  <p>The chamber starts primed. The model follows a falling water column and reports the volume of fully saturated soil layers. Retention parameters are illustrative. Plant uptake and evaporation are excluded.</p>
+  <div class="actions"><label>Duration (hours)<input type="number" min="0.01" max="72" [(ngModel)]="hours" (ngModelChange)="resetTrial()"></label><button class="primary" (click)="run()" [disabled]="running || busy">{{ running ? 'Simulating…' : 'Test this fill' }}</button></div>
+  <div class="scroll" *ngIf="samples"><table>
+    <thead><tr><th>Hours</th><th>Soil volume saturated</th><th>Water gained by soil</th><th>Water left in channel</th></tr></thead>
+    <tbody><tr *ngFor="let s of samples"><td>{{s.hours | number:'1.0-2'}}</td><td>{{s.saturated_pct | number:'1.0-2'}}%</td><td>{{s.soil_gain_ml | number:'1.0-1'}} mL</td><td>{{s.remaining_dose_ml | number:'1.0-1'}} mL</td></tr></tbody>
+  </table></div>
+</section>

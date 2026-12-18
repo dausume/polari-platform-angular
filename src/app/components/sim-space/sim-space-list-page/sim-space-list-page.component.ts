@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
@@ -21,7 +21,7 @@ import {
   standalone: true,
   selector: 'sim-space-list-page',
   imports: [
-    CommonModule, MatCardModule, MatTableModule, MatButtonModule,
+    CommonModule, RouterLink, MatCardModule, MatTableModule, MatButtonModule,
     MatIconModule, MatChipsModule, MatProgressSpinnerModule, MatTooltipModule,
   ],
   template: `
@@ -34,6 +34,7 @@ import {
             with their bound positions + visuals. (3D arrives in Phase 2.)
           </p>
         </div>
+        <a mat-stroked-button routerLink="/parts">Parts and generators</a>
         <button mat-stroked-button (click)="load(true)" [disabled]="loading">
           <mat-icon>refresh</mat-icon> Refresh
         </button>

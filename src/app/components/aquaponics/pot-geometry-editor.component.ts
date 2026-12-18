@@ -21,6 +21,7 @@
 
 import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -76,7 +77,7 @@ const HOLE_FIELDS: Array<{ key: string; label: string; unit: string }> = [
   standalone: true,
   selector: 'pot-geometry-editor',
   imports: [
-    CommonModule, FormsModule, MatIconModule, MatButtonModule,
+    CommonModule, FormsModule, RouterLink, MatIconModule, MatButtonModule,
     MatProgressSpinnerModule, MatTooltipModule,
   ],
   template: `
@@ -84,6 +85,7 @@ const HOLE_FIELDS: Array<{ key: string; label: string; unit: string }> = [
       <div class="header">
         <mat-icon>water_drop</mat-icon>
         <h3>{{ potName || '(no pot selected)' }}</h3>
+        <a routerLink="/aquaponics/pot-flow">Pot assemblies and tower studies</a>
         <button mat-icon-button matTooltip="Reload" (click)="reload()"
                 [disabled]="loading">
           <mat-icon>refresh</mat-icon>
