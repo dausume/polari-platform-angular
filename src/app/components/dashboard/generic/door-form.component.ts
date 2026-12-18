@@ -7,6 +7,8 @@ import { DisplayEventsService } from '@services/no-code-services/display-events.
 import { RowActionConfig } from './class-rows-action';
 import { runRowAction } from './class-rows-action-run';
 import { fieldValue } from './class-rows-interaction';
+import { pickPath, solutionPayload } from './data-source';
+import { StructuredPayloadPanelComponent } from '@components/magnetics/structured-payload-panel.component';
 
 /** One typed input of a `door-form`. `name` is the key the action's body_template refers to as `{name}`. */
 export interface DoorFormField {
@@ -30,11 +32,16 @@ export interface DoorFormField {
  *       "submit_label": "Create the bench", "success_text": "Created." } }
  * On success the runner sets `then_scope` and bumps `rev` (tables reload) and the inputs clear; a refusal/failure shows its words
  * under the form, inputs kept. Required fields block submit while empty. Pure presentation otherwise: no page-specific logic.
+ *
+ * `show_result: true` is for a check that writes no row (a rated-life or drive check): the answer itself is shown under the form
+ * through structured-payload-panel (scalars as chips, record arrays as tables, never a JSON blob) and the inputs are kept so the
+ * check can be re-run with one value changed. A solution run shows its finalReturnValue, any other door its response;
+ * `result_pick` descends to a dot-path inside it. A refusal or failure clears the shown result.
  */
 @Component({
   standalone: true,
   selector: 'door-form',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StructuredPayloadPanelComponent],
   template: `
     <form class="door-form" (ngSubmit)="submit()" novalidate>
       <label *ngFor="let f of fields" class="field">
@@ -47,6 +54,9 @@ export interface DoorFormField {
       <div class="row">
         <button type="submit" class="act" [disabled]="busy || !complete">{{ submit_label || action?.label || 'Submit' }}</button>
         <span class="msg" [class.bad]="!ok" *ngIf="message">{{ message }}</span>
+      </div>
+      <div class="result" *ngIf="result !== null" aria-live="polite">
+        <structured-payload-panel [payload]="result"></structured-payload-panel>
       </div>
     </form>`,
   styles: [`
@@ -64,6 +74,7 @@ export interface DoorFormField {
     button.act:disabled { opacity: 0.55; cursor: default; }
     .msg { font-size: 0.9em; color: var(--step-done-text); background: var(--step-done); padding: 2px 10px; border-radius: var(--radius-pill); }
     .msg.bad { color: var(--text-secondary); background: var(--surface-secondary); }
+    .result { border-top: 1px solid var(--border-medium); padding-top: 10px; min-width: 0; }
     @container (max-width: 24rem) { .row { flex-direction: column; align-items: stretch; } }
   `],
 })
@@ -72,8 +83,14 @@ export class DoorFormComponent {
   @Input() action: RowActionConfig | null = null;
   @Input() submit_label = '';
   @Input() success_text = 'Done.';
+  /** Show what the call answered under the form (for checks that write no row); inputs are kept. */
+  @Input() show_result = false;
+  /** Optional dot-path into the answer to show instead of all of it. */
+  @Input() result_pick = '';
 
   values: Record<string, string> = {};
+  /** The answer being shown (show_result only); null = nothing shown. */
+  result: any = null;
   message = '';
   ok = true;
   busy = false;
@@ -94,7 +111,20 @@ export class DoorFormComponent {
       this.busy = false;
       this.ok = out.ok;
       this.message = out.ok ? this.success_text : out.message;
-      if (out.ok) { this.values = {}; }
+      this.result = out.ok && this.show_result ? this.answerOf(out.response) : null;
+      if (this.result && typeof this.result === 'object' && this.result.ok === false) {   // refused inside trace only
+        this.ok = false;
+        this.message = String(this.result.error || this.result.refusal || this.result.why || 'Refused.');
+        this.result = null;
+      }
+      if (out.ok && !this.show_result) { this.values = {}; }
     });
+  }
+
+  /** A solution run's finalReturnValue (runRowAction has already turned refusals into ok:false), else the door's own response. */
+  private answerOf(res: any): any {
+    const isRun = !!(res && (res.trace || res.displaySummary));
+    const answer = isRun ? solutionPayload(res, this.result_pick) : pickPath(res, this.result_pick);
+    return answer === undefined ? null : answer;
   }
 }

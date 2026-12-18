@@ -1,4 +1,5 @@
 import { fetchData } from './data-source';
+import { hasBlankParam } from './class-rows-interaction';
 import { CommonModule } from '@angular/common';
 import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -37,7 +38,7 @@ import {
         <structured-payload-panel *ngIf="payload !== null; else empty"
                                   [payload]="payload"></structured-payload-panel>
         <ng-template #empty>
-          <div class="state">{{ emptyText }}</div>
+          <div class="state">{{ note || emptyText }}</div>
         </ng-template>
       </ng-container>
     </div>
@@ -65,7 +66,10 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
   payload: any = null;
   loading = true;
   error: string | null = null;
-  emptyText = 'Nothing to show.';
+  /** Shown when there is nothing to read yet: a `{scope:key}` nobody has picked (the path has an empty input), or no payload. */
+  @Input() emptyText = 'Nothing to show.';
+  /** Why a picked payload came out empty (set by shape); wins over emptyText. */
+  note = '';
 
   errorDetail = '';
   errorSignIn = false;
@@ -78,13 +82,14 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
   ngOnInit(): void { this.load(); }
 
   ngOnChanges(changes: SimpleChanges): void {
-    const reload = ['path', 'pick', 'hideKeys']
+    const reload = ['path', 'pick', 'hideKeys', 'emptyText']
       .some(k => changes[k] && !changes[k].firstChange);
     if (reload) { this.load(); }
   }
 
   private load(): void {
     this.payload = null;
+    this.note = '';
     this.error = null; this.errorDetail = ''; this.errorSignIn = false;
     if (!this.path) {
       this.loading = false;
@@ -92,6 +97,8 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
       return;
     }
     const path = this.path;
+    // a scope nothing has picked yet (`?design=`): show emptyText instead of asking the backend with a blank input
+    if (hasBlankParam(path)) { this.loading = false; return; }
     this.loading = true;
     // cpc A3: `solution:<name>?..#pick` runs that solution instead of a GET (data-source.ts).
     fetchData(this.http, this.polariService, path).subscribe({
@@ -131,7 +138,7 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
         if (body != null && typeof body === 'object' && k in body) { picked[k] = body[k]; } else { missing.push(k); }
       }
       if (!Object.keys(picked).length) {
-        this.emptyText = `none of '${this.pick}' is in this payload.`;
+        this.note = `none of '${this.pick}' is in this payload.`;
         return null;
       }
       if (missing.length) { picked['not in this payload'] = missing.join(', '); }
@@ -142,13 +149,13 @@ export class ApiStructuredPanelComponent implements OnInit, OnChanges {
         value = value != null && typeof value === 'object' ? value[seg] : undefined;
       }
       if (value === undefined) {
-        this.emptyText = `'${this.pick}' is not in this payload.`;
+        this.note = `'${this.pick}' is not in this payload.`;
         return null;
       }
     }
     if (Array.isArray(value)) {
       if (!value.length) {
-        this.emptyText = `'${this.pick || 'rows'}' is empty.`;
+        this.note = `'${this.pick || 'rows'}' is empty.`;
         return null;
       }
       const name = this.pick ? this.pick.split('.').pop()! : 'rows';
