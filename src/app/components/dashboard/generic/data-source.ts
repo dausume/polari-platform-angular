@@ -65,7 +65,7 @@ export function solutionPayload(out: any, pick: string): any {
     return { ok: false, error: trace.error || trace.errorSummary || out?.error || 'The solution did not complete.' };
   }
   if (result && typeof result === 'object' && result.ok === false) {
-    return { ok: false, error: result.error || result.refusal || 'Refused.' };
+    return { ok: false, error: result.error || result.refusal || result.why || 'Refused.' };
   }
   return pickPath(result, pick);
 }

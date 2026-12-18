@@ -78,4 +78,74 @@ describe('DoorFormComponent (wb-3)', () => {
     expect(f.componentInstance.message).toContain('already exists');
     expect(f.componentInstance.values['name']).toBe('lab-bench');
   });
+
+  function makeCheck(pick = '') {
+    const f = TestBed.createComponent(DoorFormComponent);
+    f.componentInstance.fields = [{ name: 'rail', label: 'Rail', required: true }, { name: 'length_mm', label: 'Length, mm' }];
+    f.componentInstance.action = { label: 'Check', path: '/api/solutions/mrl-run-rail-length/run',
+                                   body_template: { rail: '{rail}', length_mm: '{length_mm}' } };
+    f.componentInstance.success_text = 'Result below.';
+    f.componentInstance.show_result = true;
+    f.componentInstance.result_pick = pick;
+    f.detectChanges();
+    return f;
+  }
+
+  it('show_result: shows the solution answer under the form as a structured panel and keeps the inputs', () => {
+    reply = { success: true, trace: { finalReturnValue: { ok: true, status: 'ok', rail: 'MGN7', length_mm: 300, standard: true } } };
+    const f = makeCheck();
+    f.componentInstance.values = { rail: 'MGN7', length_mm: '300' };
+    f.componentInstance.submit();
+    f.detectChanges();
+    expect(f.componentInstance.message).toBe('Result below.');
+    expect(f.componentInstance.result).toEqual({ ok: true, status: 'ok', rail: 'MGN7', length_mm: 300, standard: true });
+    expect(f.componentInstance.values).toEqual({ rail: 'MGN7', length_mm: '300' });
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.result structured-payload-panel')).not.toBeNull();
+    expect(el.textContent).not.toContain('{"');
+  });
+
+  it('show_result: result_pick descends into the answer; a plain door response is shown as it came', () => {
+    reply = { success: true, trace: { finalReturnValue: { ok: true, life: { km: 1250, hours: 3400 } } } };
+    let f = makeCheck('life');
+    f.componentInstance.values = { rail: 'MGN7' };
+    f.componentInstance.submit();
+    expect(f.componentInstance.result).toEqual({ km: 1250, hours: 3400 });
+    reply = { ok: true, pitch_d_mm: 12.73 };
+    f = makeCheck();
+    f.componentInstance.values = { rail: 'MGN7' };
+    f.componentInstance.submit();
+    expect(f.componentInstance.result).toEqual({ ok: true, pitch_d_mm: 12.73 });
+  });
+
+  it('show_result: a refused run shows its words and clears the earlier answer', () => {
+    reply = { success: true, trace: { finalReturnValue: { ok: true, status: 'ok' } } };
+    const f = makeCheck();
+    f.componentInstance.values = { rail: 'MGN7' };
+    f.componentInstance.submit();
+    expect(f.componentInstance.result).not.toBeNull();
+    // refused as the runner reads it (displaySummary) and as only the trace carries it: both show the words, no result
+    for (const refused of [
+      { success: true, displaySummary: { finalReturnValue: { ok: false, error: 'no rail named MGN99' } } },
+      { success: true, trace: { finalReturnValue: { ok: false, error: 'no rail named MGN99' } } },
+    ]) {
+      reply = refused;
+      f.componentInstance.values = { rail: 'MGN99' };
+      f.componentInstance.submit();
+      f.detectChanges();
+      expect(f.componentInstance.ok).toBeFalse();
+      expect(f.componentInstance.message).toContain('MGN99');
+      expect(f.componentInstance.result).toBeNull();
+      expect(f.componentInstance.values['rail']).toBe('MGN99');
+    }
+  });
+
+  it('without show_result nothing is shown under the form (the default is unchanged)', () => {
+    const f = make();
+    f.componentInstance.values = { name: 'lab-bench' };
+    f.componentInstance.submit();
+    f.detectChanges();
+    expect(f.componentInstance.result).toBeNull();
+    expect((f.nativeElement as HTMLElement).querySelector('.result')).toBeNull();
+  });
 });

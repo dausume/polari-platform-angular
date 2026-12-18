@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -13,6 +13,8 @@ import {
   GraphDefinitionService,
 } from '@services/graph/graph-definition.service';
 import { PolariService } from '@services/polari-service';
+import { hasBlankParam } from './class-rows-interaction';
+import { fetchData, isSolutionPath, payloadRows } from './data-source';
 
 /**
  * Generic no-code panel for ONE named GraphDefinition — the
@@ -26,6 +28,10 @@ import { PolariService } from '@services/polari-service';
  * flat — whatever the definition's dimensions name); a payload
  * carrying `refusal` renders verbatim. Without dataPath, the
  * definition's source_class rows are fetched via CRUDE.
+ *
+ * `dataPath` may also be `solution:<name>?input=value#pick` (data-source.ts): the solution's answer is charted - an array of
+ * records, or `{rows}` - so a computed curve (a motor card's torque-speed points) plots without a GET door. A `{scope:key}` in
+ * the path follows the page: a change reloads, and while the key is still blank `emptyText` is shown and nothing is asked.
  */
 @Component({
   standalone: true,
@@ -36,11 +42,12 @@ import { PolariService } from '@services/polari-service';
     <div class="named-graph-panel">
       <div *ngIf="loading" class="state"><mat-spinner diameter="28"></mat-spinner></div>
       <div *ngIf="error" class="state error">{{ error }}</div>
+      <div *ngIf="waiting" class="state">{{ emptyText }}</div>
       <div *ngIf="refusal" class="refusal">
         <strong [title]="config?.name || graphName">{{ friendlyName() }}</strong>
         <p>{{ refusal }}</p>
       </div>
-      <ng-container *ngIf="!loading && !error && !refusal && config">
+      <ng-container *ngIf="!loading && !error && !refusal && !waiting && config">
         <div class="panel-title">
           <mat-icon>show_chart</mat-icon>
           <span>{{ config.name }}</span>
@@ -66,18 +73,21 @@ import { PolariService } from '@services/polari-service';
                    font-weight: 600; }
   `],
 })
-export class NamedGraphPanelComponent implements OnInit {
+export class NamedGraphPanelComponent implements OnInit, OnChanges {
   /** GraphDefinition row NAME (seeded graphs address by name). */
   @Input() graphName = '';
   /** Optional data endpoint returning {ok, rows} or {refusal};
    *  omitted -> CRUDE rows of the definition's source_class. */
   @Input() dataPath = '';
+  /** Shown while dataPath still has a blank input (a page scope nobody has picked). */
+  @Input() emptyText = 'Pick a row above to see this graph.';
 
   config: NamedGraphConfig | null = null;
   rows: any[] = [];
   loading = true;
   error: string | null = null;
   refusal: string | null = null;
+  waiting = false;
 
   constructor(private graphDefService: GraphDefinitionService,
               private http: HttpClient,
@@ -102,7 +112,31 @@ export class NamedGraphPanelComponent implements OnInit {
     });
   }
 
+  ngOnChanges(changes: SimpleChanges): void {
+    const c = changes['dataPath'];
+    if (c && !c.firstChange && this.config) {
+      this.refusal = null; this.error = null; this.rows = [];
+      this.loadRows(this.config);
+    }
+  }
+
   private loadRows(config: NamedGraphConfig): void {
+    this.waiting = !!this.dataPath && hasBlankParam(this.dataPath);
+    if (this.waiting) { this.loading = false; return; }
+    this.loading = true;
+    if (isSolutionPath(this.dataPath)) {
+      const path = this.dataPath;
+      fetchData(this.http, this.polariService, path).subscribe((payload: any) => {
+        if (path !== this.dataPath) { return; }          // a newer pick is already loading
+        this.loading = false;
+        if (payload && typeof payload === 'object' && !Array.isArray(payload) && payload.ok === false) {
+          this.refusal = String(payload.error || 'The solution refused.');
+          return;
+        }
+        this.rows = payloadRows(payload, false);
+      });
+      return;
+    }
     const base = this.polariService.getBackendBaseUrl();
     const url = this.dataPath
       ? base + this.dataPath
