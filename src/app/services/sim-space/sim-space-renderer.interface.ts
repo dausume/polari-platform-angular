@@ -22,6 +22,7 @@
  * concrete impl based on `definition.dimensionality`.
  */
 
+import { SimSpaceCameraConfig } from '@models/sim-space/sim-space-types';
 import {
   SimSpaceObject,
   SimSpaceConnection,
@@ -77,6 +78,13 @@ export interface SimSpaceRenderer {
    * viewBox.)
    */
   onHostResize(): void;
+
+  /**
+   * mj-12: look through a given camera (a fixed pose + fov), or hand the
+   * view back to the scene's own camera config / free navigation (null).
+   * Optional: renderers without a camera (2D) leave it out.
+   */
+  setCameraOverride?(cfg: SimSpaceCameraConfig | null): void;
 
   // -------------------------------------------------------------------
   // Object lifecycle (reconciler — diff against current state internally)

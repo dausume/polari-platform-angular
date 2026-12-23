@@ -24,10 +24,14 @@ import {
   ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { SimSpaceRendererFactory } from '@services/sim-space/sim-space-renderer-factory.service';
 import { SimSpaceRenderer } from '@services/sim-space/sim-space-renderer.interface';
+import {
+  buildTrackIndex, cameraConfigFor, keepServerTrackKeys, objectsAt, scheduledCamera, serverTrackOf,
+} from './run-playback';
 import { SimSpaceService } from '@services/sim-space/sim-space.service';
 import {
   ScreenProfile, applyProfileToDefinition, applyProfileToObjects,
@@ -40,6 +44,7 @@ import { Material3DLibraryService } from '@services/sim-space-3d/material-3d-lib
 import { Texture3DLibraryService } from '@services/sim-space-3d/texture-3d-library.service';
 import {
   SimSpaceSnapshot,
+  SimSpaceCameraSet,
   SimSpaceObject,
   SimSpaceConnection,
   SimSpaceConfiguredInterface,
@@ -75,6 +80,7 @@ import {
   selector: 'sim-space-viewer',
   imports: [
     CommonModule,
+    FormsModule,
     SimSpaceLegendComponent,
     SimSpaceAxisLegendComponent,
     SimSpaceScrubberComponent,
@@ -154,6 +160,29 @@ import {
       (currentTimeChange)="onScrubberChange($event)"
       (collapsedChange)="scrubberCollapsed = $event">
     </sim-space-scrubber>
+
+    <!-- mj-12: view controls for a replayed / live run: the render
+         session's cameras (one camera, or follow its schedule while
+         stepping) and frame interpolation. -->
+    <div class="run-view-bar" *ngIf="hasTemporal && (cameraSets.length || temporalSampleCount >= 2)">
+      <label *ngIf="cameraSets.length">Camera
+        <select [ngModel]="cameraChoice" (ngModelChange)="onCameraChoice($event)">
+          <option value="free">Free</option>
+          <ng-container *ngFor="let set of cameraSets">
+            <option *ngIf="set.schedule.length" [value]="'schedule:' + set.session">
+              {{ set.session }}: follow schedule
+            </option>
+            <option *ngFor="let cam of set.cameras" [value]="'cam:' + set.session + '/' + cam.name">
+              {{ set.session }}: {{ cam.name }} ({{ cam.lensMm }} mm)
+            </option>
+          </ng-container>
+        </select>
+      </label>
+      <label *ngIf="temporalSampleCount >= 2" title="Blend poses between recorded frames (off = exact frames)">
+        <input type="checkbox" [ngModel]="interpolateFrames" (ngModelChange)="onInterpolateToggle($event)">
+        Interpolate
+      </label>
+    </div>
 
     <!-- Not enough recorded steps to build a timeline yet. Only nudge when a
          simulation is actually bound to the scene (static scenes stay quiet). -->
@@ -260,6 +289,22 @@ import {
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
     }
     .scrub-hint strong { color: #fff; }
+    .run-view-bar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: rgba(33, 33, 33, 0.82);
+      color: #eee;
+      font-size: 13px;
+      z-index: 5;
+    }
+    .run-view-bar label { display: flex; gap: 6px; align-items: center; }
     .warning-banner {
       background: rgba(237, 108, 2, 0.12);
       color: #6a3c00;
@@ -361,6 +406,13 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
   /** Cumulative mode draws every object up-to-current-time as a trail. */
   temporalCumulative = false;
   currentTime = 0;
+  /** mj-12: per-track index of the snapshot's temporal objects (rebuilt
+   *  per snapshot). */
+  private trackIndex: Map<string, SimSpaceObject[]> | null = null;
+  /** mj-12: blend poses between recorded frames (off = exact frames). */
+  interpolateFrames = false;
+  /** mj-12: 'free' | 'schedule:<session>' | 'cam:<session>/<camera>'. */
+  cameraChoice = 'free';
 
   /** Screen-profile adaptation (definition blob `screenProfiles`). */
   private screenProfiles: ScreenProfile[] = [];
@@ -640,8 +692,12 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
       const snap = await this.simSpaceService.snapshot(name, {
         run: this.selectedRunName,
       });
+      // mj-12: set the server's per-object track keys aside before the
+      // viewer stamps its own (one track per multibody body, per part, ...)
+      keepServerTrackKeys(snap.objects);
       this.snapshot = snap;
       this.computeTemporalState(snap);
+      this.resetCameraChoice(snap);
 
       // Screen profiles: the authored config is the desktop baseline;
       // a narrow host activates the matching profile's overrides.
@@ -655,6 +711,7 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
       renderer.setObjects(this.visibleObjects());
       renderer.setConnections(this.visibleConnections());
       renderer.setVectors(this.visibleVectors());
+      this.applyCameraChoice();
 
       // No overlay auto-opens on load — the user picks via the
       // selector. So no initial evaluation fetch here; the first
@@ -744,6 +801,7 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
    * judgment call we defer until users hit it.
    */
   private computeTemporalState(snap: SimSpaceSnapshot): void {
+    this.trackIndex = null;
     const bindings = snap.resolvedBindings || [];
     const temporalBinding = bindings.find(b => b.temporal)?.temporal;
     if (!temporalBinding) {
@@ -779,11 +837,61 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
       this.renderer.setObjects(this.visibleObjects());
       this.renderer.setConnections(this.visibleConnections());
       this.renderer.setVectors(this.visibleVectors());
+      if (this.cameraChoice.startsWith('schedule:')) this.applyCameraChoice();
     }
     // Equation values are recomputed only after the scrubber has been
     // stationary for the debounce window — so live dragging doesn't
     // hammer the server, but a deliberate stop refreshes promptly.
     this.scheduleEvaluationFetch();
+  }
+
+  // -------------------------------------------------------------------
+  // mj-12: render-session cameras + frame interpolation
+  // -------------------------------------------------------------------
+
+  /** The snapshot's camera sets (render sessions bound to the run). */
+  get cameraSets(): SimSpaceCameraSet[] {
+    return this.snapshot?.cameraSets ?? [];
+  }
+
+  /** Keep the camera choice when the new snapshot still offers it (a live
+   *  refresh), else go back to free navigation. */
+  private resetCameraChoice(snap: SimSpaceSnapshot): void {
+    const sets = snap.cameraSets ?? [];
+    const c = this.cameraChoice;
+    const ok = c === 'free'
+      || (c.startsWith('schedule:') && sets.some(s => `schedule:${s.session}` === c && s.schedule.length))
+      || (c.startsWith('cam:') && sets.some(s => s.cameras.some(k => `cam:${s.session}/${k.name}` === c)));
+    if (!ok) this.cameraChoice = 'free';
+  }
+
+  onCameraChoice(choice: string): void {
+    this.cameraChoice = choice;
+    this.applyCameraChoice();
+  }
+
+  onInterpolateToggle(on: boolean): void {
+    this.interpolateFrames = on;
+    this.renderer?.setObjects(this.visibleObjects());
+  }
+
+  /** Look through the chosen camera: one session camera, the camera the
+   *  session's schedule shows at currentTime, or free navigation. */
+  private applyCameraChoice(): void {
+    const r = this.renderer;
+    if (!r?.setCameraOverride) return;
+    const c = this.cameraChoice;
+    if (c.startsWith('cam:')) {
+      const [session, name] = c.slice(4).split('/');
+      const cam = this.cameraSets.find(s => s.session === session)?.cameras.find(k => k.name === name);
+      r.setCameraOverride(cam ? cameraConfigFor(cam) : null);
+    } else if (c.startsWith('schedule:')) {
+      const set = this.cameraSets.find(s => s.session === c.slice(9));
+      const cam = set ? scheduledCamera(set, this.currentTime) : null;
+      r.setCameraOverride(cam ? cameraConfigFor(cam) : null);
+    } else {
+      r.setCameraOverride(null);
+    }
   }
 
   /**
@@ -828,7 +936,11 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
     const cls = o.classRef?.className;
     if (!cls) return o.id;
     const binding = (o.userData?.['bindingName'] as string) || '';
-    return binding ? `${binding}|${cls}` : cls;
+    const base = binding ? `${binding}|${cls}` : cls;
+    // mj-12: a server-named per-object track (e.g. one per multibody body)
+    // keeps several rows of one class on screen at the same time.
+    const own = serverTrackOf(o);
+    return own ? `${base}|${own}` : base;
   }
 
   /** Active screen profile's per-object patches (no profile = as-is). */
@@ -861,20 +973,14 @@ export class SimSpaceViewerComponent implements AfterViewInit, OnChanges, OnDest
       return this.withProfile(
         result.map(o => (o.trackKey = this.trackKeyFor(o), o)));
     }
-    // Snapshot mode: pick the most-recent-but-not-exceeding object per
-    // binding-class track (so two bindings on one class each keep their
-    // own object on screen).
-    const latestByClass = new Map<string, SimSpaceObject>();
-    for (const obj of temporal) {
-      if (obj.temporalValue! > this.currentTime) continue;
-      const key = this.classTrackOf(obj);
-      const prior = latestByClass.get(key);
-      if (!prior || obj.temporalValue! > prior.temporalValue!) {
-        latestByClass.set(key, obj);
-      }
+    // Snapshot mode: per track (binding|class, or binding|class|server
+    // track), the latest row at or before currentTime — or, with
+    // interpolation on, the pose blended between the two bracketing rows.
+    if (!this.trackIndex) {
+      this.trackIndex = buildTrackIndex(temporal, o => this.classTrackOf(o));
     }
     return this.withProfile(
-      result.concat(Array.from(latestByClass.values()))
+      result.concat(objectsAt(this.trackIndex, this.currentTime, this.interpolateFrames))
         .map(o => (o.trackKey = this.trackKeyFor(o), o)));
   }
 
