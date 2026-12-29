@@ -4,6 +4,7 @@ import { GraphDefinitionService } from '@services/graph/graph-definition.service
 import { CRUDEservicesManager } from '@services/crude-services-manager';
 import { NamedGraphConfig } from '@models/graphs/NamedGraphConfig';
 import { GraphRendererComponent } from '@components/graph-config/graph-renderer/graph-renderer';
+import { crudeInstances } from '../crude-rows';
 
 /**
  * Thin wrapper that loads a graph config by ID and renders it via graph-renderer.
@@ -125,32 +126,6 @@ export class EmbeddedGraphComponent implements OnInit {
   }
 
   private parseInstances(data: any): any[] {
-    if (!data) return [];
-    if (typeof data === 'object' && !Array.isArray(data) && data.data && data.class) {
-      return Array.isArray(data.data) ? data.data : [];
-    }
-    if (Array.isArray(data)) {
-      if (data.length === 1 && data[0]?.data && data[0]?.class) {
-        return Array.isArray(data[0].data) ? data[0].data : [];
-      }
-      if (this.className && data[0]?.[this.className]) {
-        const classData = data[0][this.className];
-        if (Array.isArray(classData)) {
-          if (classData.length > 0 && classData[0]?.data) {
-            const instances: any[] = [];
-            classData.forEach((ds: any) => {
-              if (Array.isArray(ds.data)) instances.push(...ds.data);
-            });
-            return instances;
-          }
-          return classData;
-        }
-      }
-      if (data[0]?.id !== undefined || data[0]?._id !== undefined) {
-        return data;
-      }
-    }
-    if (data?.data && Array.isArray(data.data)) return data.data;
-    return [];
+    return crudeInstances(data, this.className);
   }
 }
