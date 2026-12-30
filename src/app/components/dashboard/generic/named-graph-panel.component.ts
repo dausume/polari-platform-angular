@@ -14,6 +14,7 @@ import {
 } from '@services/graph/graph-definition.service';
 import { PolariService } from '@services/polari-service';
 import { hasBlankParam } from './class-rows-interaction';
+import { crudeInstances } from '../crude-rows';
 import { fetchData, isSolutionPath, payloadRows } from './data-source';
 
 /**
@@ -81,6 +82,12 @@ export class NamedGraphPanelComponent implements OnInit, OnChanges {
   @Input() dataPath = '';
   /** Shown while dataPath still has a blank input (a page scope nobody has picked). */
   @Input() emptyText = 'Pick a row above to see this graph.';
+  /** aic-9: keep only the rows whose `filterField` equals `filterValue` (the page scope's `{scope:plan}`), as
+   *  class-rows-table does; a filterField with a blank filterValue waits, like a blank dataPath input. */
+  @Input() filterField = '';
+  @Input() filterValue = '';
+  /** Any change reloads the rows (`{scope:rev}`: a row action on the page just wrote). */
+  @Input() refreshKey = '';
 
   config: NamedGraphConfig | null = null;
   rows: any[] = [];
@@ -113,15 +120,21 @@ export class NamedGraphPanelComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    const c = changes['dataPath'];
-    if (c && !c.firstChange && this.config) {
+    const c = ['dataPath', 'filterValue', 'refreshKey'].map((k) => changes[k]).find((x) => x && !x.firstChange);
+    if (c && this.config) {
       this.refusal = null; this.error = null; this.rows = [];
       this.loadRows(this.config);
     }
   }
 
+  /** The rows kept: all, or those whose filterField is filterValue. */
+  private keep(rows: any[]): any[] {
+    if (!this.filterField) { return rows; }
+    return rows.filter((r: any) => String(r?.[this.filterField] ?? '') === this.filterValue);
+  }
+
   private loadRows(config: NamedGraphConfig): void {
-    this.waiting = !!this.dataPath && hasBlankParam(this.dataPath);
+    this.waiting = (!!this.dataPath && hasBlankParam(this.dataPath)) || (!!this.filterField && !this.filterValue);
     if (this.waiting) { this.loading = false; return; }
     this.loading = true;
     if (isSolutionPath(this.dataPath)) {
@@ -133,7 +146,7 @@ export class NamedGraphPanelComponent implements OnInit, OnChanges {
           this.refusal = String(payload.error || 'The solution refused.');
           return;
         }
-        this.rows = payloadRows(payload, false);
+        this.rows = this.keep(payloadRows(payload, false));
       });
       return;
     }
@@ -149,9 +162,9 @@ export class NamedGraphPanelComponent implements OnInit, OnChanges {
             this.refusal = payload.refusal;
             return;
           }
-          this.rows = this.dataPath
+          this.rows = this.keep(this.dataPath
             ? (payload?.rows || [])
-            : this.crudeRows(payload);
+            : this.crudeRows(payload));
         },
         error: (err: any) => {
           this.loading = false;
@@ -168,12 +181,11 @@ export class NamedGraphPanelComponent implements OnInit, OnChanges {
       });
   }
 
-  /** CRUDE read-all responses vary; accept the common shapes. */
+  /** CRUDE read-all responses vary; read them as embeddedGraph always has (crude-rows.ts). aic-9: this fallback
+   *  (no dataPath) had never met the backend's own envelope `[{<Class>: [{class, data}]}]` - every seeded panel
+   *  gives a dataPath - and handed the renderer one wrapper object: an empty graph. */
   private crudeRows(payload: any): any[] {
-    if (Array.isArray(payload)) { return payload; }
-    if (Array.isArray(payload?.data)) { return payload.data; }
-    if (Array.isArray(payload?.objects)) { return payload.objects; }
-    return [];
+    return crudeInstances(payload, String(this.config?.source_class || ''));
   }
 
   /** Graph rows are named as identifiers (cnt-device-score-terms,

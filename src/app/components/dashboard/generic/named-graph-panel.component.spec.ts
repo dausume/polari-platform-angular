@@ -81,4 +81,41 @@ describe('NamedGraphPanelComponent: solution data paths and page scope', () => {
     expect(posts.length).toBe(0);
     expect((f.nativeElement as HTMLElement).textContent).toContain('Pick a design above.');
   });
+  it('aic-9: keeps only the picked rows (filterField = filterValue), waits while nothing is picked, reloads on refreshKey', () => {
+    const f = TestBed.createComponent(NamedGraphPanelComponent);
+    const c = f.componentInstance;
+    const crude = [{ id: '1', plan_name: 'a', days: 1, usd: 10 }, { id: '2', plan_name: 'b', days: 2, usd: 5 }, { id: '3', plan_name: 'a', days: 3, usd: 2 }];
+    const http = TestBed.inject(HttpClient) as any;
+    http.get = (u: string) => { gets.push(u); return of(crude); };
+    c.graphName = 'resources-training-trade-off';
+    c.filterField = 'plan_name';
+    c.filterValue = '';
+    c.ngOnInit();
+    expect(c.waiting).toBeTrue();
+    expect(gets.length).toBe(0);
+    c.filterValue = 'a';
+    c.ngOnChanges({ filterValue: new SimpleChange('', 'a', false) });
+    expect(c.waiting).toBeFalse();
+    expect(gets.length).toBe(1);
+    expect(c.rows.map((r: any) => r.days)).toEqual([1, 3]);
+    c.refreshKey = '2';
+    c.ngOnChanges({ refreshKey: new SimpleChange('1', '2', false) });
+    expect(gets.length).toBe(2);
+    expect(c.rows.length).toBe(2);
+  });
+
+  it('aic-9: unwraps the backend CRUDE envelope [{<Class>: [{class, data}]}] to its rows before filtering', () => {
+    const f = TestBed.createComponent(NamedGraphPanelComponent);
+    const c = f.componentInstance;
+    const envelope = [{ MotorDesignDefinition: [{ class: 'MotorDesignDefinition', varsLimited: [],
+      data: [{ plan_name: 'a', days: 1, usd: 10 }, { plan_name: 'b', days: 2, usd: 5 }, { plan_name: 'a', days: 3, usd: 2 }] }] }];
+    const http = TestBed.inject(HttpClient) as any;
+    http.get = (u: string) => { gets.push(u); return of(envelope); };
+    c.graphName = 'axf-srm-torque-speed';
+    c.filterField = 'plan_name';
+    c.filterValue = 'a';
+    c.ngOnInit();
+    expect(gets).toEqual(['/MotorDesignDefinition']);
+    expect(c.rows.map((r: any) => [r.days, r.usd])).toEqual([[1, 10], [3, 2]]);
+  });
 });
