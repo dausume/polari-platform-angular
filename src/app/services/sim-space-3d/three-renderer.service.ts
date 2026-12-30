@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import {
   SimSpaceObject,
   SimSpaceConnection,
+  SimSpaceCameraConfig,
   SimSpaceDefinitionPayload,
   SimSpaceScreenPosition,
   SnapshotVector,
@@ -46,6 +47,7 @@ import { CADControls } from './controls/cad-controls';
 import { applyCameraConfig, hasExplicitPose } from './camera-config';
 import { projectObjectRect } from './three-projection';
 import { buildGeometry } from './three-geometry-builders';
+import { buildMeshGroup } from './stl-mesh-group';
 import { buildMaterial } from './three-material-builders';
 import { buildTexture } from './three-texture-builders';
 import { mountViewHelper, ViewHelperRig } from './three-view-helper-setup';
@@ -267,6 +269,25 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
       width / Math.max(height, 1));
   }
 
+  /** mj-12: the active session-camera override (null = none). */
+  private cameraOverride: SimSpaceCameraConfig | null = null;
+
+  setCameraOverride(cfg: SimSpaceCameraConfig | null): void {
+    this.cameraOverride = cfg;
+    if (!this.camera) return;
+    if (cfg) {
+      applyCameraConfig(this.camera, this.controls, cfg, null, undefined);
+    } else if (this.definition?.camera
+        && (this.definition.camera.mode === 'fixed' || hasExplicitPose(this.definition.camera))) {
+      this.applyConfiguredCamera();
+    } else if (this.controls) {
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+    this.onViewChange?.();
+    this.repositionOverlays();
+  }
+
   onHostResize(): void {
     if (!this.renderer || !this.camera) return;
     const { width, height } = this.hostBox();
@@ -282,8 +303,13 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
       this.camera.bottom = -halfH;
     }
     this.camera.updateProjectionMatrix();
-    // A FIXED camera re-fits to the new aspect (responsive auto-fit).
-    if (this.definition?.camera?.mode === 'fixed') {
+    // A FIXED camera re-fits to the new aspect (responsive auto-fit); a
+    // session camera override keeps its own pose, its horizontal fov
+    // re-derived to a vertical one at the new aspect.
+    if (this.cameraOverride) {
+      applyCameraConfig(this.camera, this.controls, this.cameraOverride, null, undefined);
+      this.onViewChange?.();
+    } else if (this.definition?.camera?.mode === 'fixed') {
       this.applyConfiguredCamera();
       this.onViewChange?.();
     }
@@ -353,6 +379,8 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
       ...obj,
       position: patch.position ?? obj.position,
       rotation: patch.rotation ?? obj.rotation,
+      // an edited rotation replaces the data quaternion (which would win)
+      quaternion: patch.rotation ? undefined : obj.quaternion,
       scale: patch.scale ?? obj.scale,
     };
     this.currentObjects.set(id, updated);
@@ -657,6 +685,9 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
     this.scene.add(new THREE.GridHelper(10, 10, 0xbdbdbd, 0xe0e0e0));
   }
 
+  /** shapeRef of an object drawn from its userData.meshes (mj-12). */
+  static readonly MESHES_SHAPE = 'meshes';
+
   /** Prefix marking a shapeRef as a mathshapes-module shape name (e.g. a
    *  math-defined aquaponic pot's body/hole primitives) rather than a
    *  Mesh3DDefinition catalogue entry — resolved via
@@ -730,6 +761,12 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
       // — single-sided is correct here, unlike the two branches above.
       return new THREE.Mesh(
         this.plantSkeletonGeometryLib.get(plantingName), material);
+    }
+
+    // mj-12: a body drawn with the mesh files the physics ran (box stand-in
+    // until they load) — see stl-mesh-group.
+    if (obj.shapeRef === ThreeSimSpaceRenderer.MESHES_SHAPE) {
+      return buildMeshGroup(obj.userData, material, obj.id);
     }
 
     const meshDef = this.meshLib.get(obj.shapeRef);
@@ -816,7 +853,12 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
       obj.position[1] ?? 0,
       obj.position[2] ?? 0
     );
-    if (obj.rotation) {
+    if (obj.quaternion && obj.quaternion.length === 4) {
+      // mj-12: the exact orientation (w, x, y, z) wins over the Euler
+      // angles it was converted to — same pose, no gimbal round-trip.
+      const [w, x, y, z] = obj.quaternion;
+      node.quaternion.set(x, y, z, w);
+    } else if (obj.rotation) {
       node.rotation.set(
         obj.rotation[0] ?? 0,
         obj.rotation[1] ?? 0,
@@ -902,6 +944,8 @@ export class ThreeSimSpaceRenderer implements SimSpaceRenderer {
   }
 
   private disposeObject3D(node: THREE.Object3D): void {
+    // late async loads (stl-mesh-group) check this before adding children
+    node.userData['polariDisposed'] = true;
     node.traverse(child => {
       const c = child as any;
       if (c.geometry && typeof c.geometry.dispose === 'function') c.geometry.dispose();

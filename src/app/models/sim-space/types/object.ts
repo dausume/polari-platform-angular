@@ -43,6 +43,13 @@ export interface SimSpaceObject {
   position: SimSpacePosition;
   /** Optional rotation (radians). */
   rotation?: SimSpaceRotation;
+  /**
+   * Optional exact orientation as a unit quaternion [w, x, y, z] (mj-12:
+   * multibody poses). When present a renderer applies it instead of
+   * `rotation` (same orientation, no Euler conversion) and interpolates
+   * it by slerp between timesteps.
+   */
+  quaternion?: [number, number, number, number];
   /** Optional scale. */
   scale?: SimSpaceScale;
   /**

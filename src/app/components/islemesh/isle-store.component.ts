@@ -448,6 +448,11 @@ export class IsleStoreComponent implements OnInit, OnDestroy {
   // connect-remote-hosted flow (your rented server's base_url).
   hostCheck: HostCheck | null = null;
   bindBaseUrl = '';
+  // ai-11: model choice for providers with no default (Featherless)
+  bindModel = '';
+  bindModels: { id: string; model_class?: string;
+                context_length?: number }[] = [];
+  bindModelsNote = '';
 
   /** The binding flow applies to every tool that IS a reasoning
    *  provider. Remote intermediaries + built-in bind directly;
@@ -463,10 +468,33 @@ export class IsleStoreComponent implements OnInit, OnDestroy {
     return entry.hosting === 'local-hosted';
   }
 
+  /** ai-11: Featherless loads no default model — one is chosen. */
+  bindNeedsModel(entry: CatalogEntry): boolean {
+    return entry.provider_name === 'featherless';
+  }
+
+  async loadBindModels(entry: CatalogEntry): Promise<void> {
+    if (!entry.provider_name) { return; }
+    this.bindModelsNote = 'loading…';
+    try {
+      const r: any = await firstValueFrom(this.ai.providerAction(
+        { action: 'models', provider: entry.provider_name }));
+      this.bindModels = r?.ok ? (r.models ?? []) : [];
+      this.bindModelsNote = r?.ok
+        ? `${r.count} models listed — type to filter`
+        : (r?.detail ?? 'the catalogue did not load');
+    } catch (e: any) {
+      this.bindModels = [];
+      this.bindModelsNote = e?.error?.error ?? 'the catalogue did not load';
+    }
+  }
+
   async bindTool(entry: CatalogEntry): Promise<void> {
     if (this.bindBusy || !entry.provider_name) { return; }
     const baseUrl = this.bindBaseUrl.trim();
     if (this.bindNeedsBaseUrl(entry) && !baseUrl) { return; }
+    const model = this.bindModel.trim();
+    if (this.bindNeedsModel(entry) && !model) { return; }
     this.bindBusy = true;
     this.bindLog = [];
     const provider = entry.provider_name;
@@ -475,7 +503,9 @@ export class IsleStoreComponent implements OnInit, OnDestroy {
     try {
       await firstValueFrom(this.ai.providerAction({
         action: 'select', provider,
-        ...(baseUrl ? { settings: { base_url: baseUrl } } : {}),
+        ...((baseUrl || model) ? { settings: {
+          ...(baseUrl ? { base_url: baseUrl } : {}),
+          ...(model ? { model } : {}) } } : {}),
       }));
       log('select', true, baseUrl
         ? `${provider} is now active at ${baseUrl}`
@@ -541,6 +571,9 @@ export class IsleStoreComponent implements OnInit, OnDestroy {
     this.aiTool = null;
     this.bindSecret = '';
     this.bindBaseUrl = '';
+    this.bindModel = '';
+    this.bindModels = [];
+    this.bindModelsNote = '';
     this.bindLog = [];
     this.hostCheck = null;
     if (entry.kind === 'ai-tool') {

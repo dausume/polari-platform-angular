@@ -67,6 +67,31 @@ interface ForkPinRow {
   needed_for: string;
   verified_at: string;
   notes: string;
+  /** open-weight agent category (appstore.custom.agent_hosting) */
+  category?: string;
+}
+
+/** Open-weight agent categories (Dustin 2026-12-23). */
+interface AgentCategory { key: string; title: string; what: string;
+                          runs: string; }
+
+/** A robot base model: code AND weights licences, verdict. */
+interface RobotModel { name: string; category: string; framework: string;
+                       params: number | null; code: string; weights: string;
+                       base: string; verdict: string; src: string; }
+
+/** An external agent host, by type, with its setup steps. */
+interface AgentHost {
+  name: string; option: string; provider: string; host_type: string;
+  billing: string; billing_title: string; fixed_cost: boolean | null;
+  budget_rule: string; workloads: string[]; categories: string[];
+  sovereignty: string; energy: string; caveats: string[];
+  setup: Record<string, string[]>; src: string; as_of: string;
+}
+
+interface AgentHostsSection {
+  hosts: AgentHost[]; categories: AgentCategory[]; budget_rule: string;
+  robot_models: RobotModel[]; note: string;
 }
 
 interface HostingOption {
@@ -86,6 +111,10 @@ interface HostingOption {
   sovereignty: string;
   notes: string;
   fit: HostingFit[];
+  billing?: string;
+  billing_title?: string;
+  fixed_cost?: boolean | null;
+  budget_rule?: string;
 }
 
 @Component({
@@ -157,6 +186,12 @@ interface HostingOption {
               {{ isStale(o.price_as_of) ? '⚠ stale' : '' }}</span>
             <a class="src" [href]="o.price_source" target="_blank"
                rel="noopener">source ↗</a>
+            <span class="badge" *ngIf="o.billing"
+                  [class.fit-fits]="o.fixed_cost === true"
+                  [class.badge-warn]="o.fixed_cost === false"
+                  [class.fit-unverified]="o.fixed_cost === null"
+                  [title]="o.budget_rule || ''">
+              {{ o.billing_title }}</span>
           </div>
           <div class="fit-row">
             <span *ngFor="let f of o.fit" class="badge fit-{{ f.verdict }}"
@@ -165,6 +200,47 @@ interface HostingOption {
           </div>
           <p class="note" *ngIf="o.price_note">{{ o.price_note }}</p>
           <p class="note dim" *ngIf="o.notes">{{ o.notes }}</p>
+        </div>
+      </section>
+
+      <!-- ai-10: external agent hosts by TYPE, with the budget rule
+           and how to set an agent up on each (Dustin 2026-12-23). -->
+      <section *ngIf="agentHosts?.hosts?.length">
+        <h2>External agent hosts — how to set up an agent</h2>
+        <p class="sub"><strong>Budget rule:</strong>
+          {{ agentHosts!.budget_rule }}</p>
+        <p class="sub">{{ agentHosts!.note }}</p>
+        <div class="option" *ngFor="let h of agentHosts!.hosts">
+          <div class="option-head">
+            <strong>{{ h.provider }}</strong> — {{ h.host_type }}
+            <span class="badge"
+                  [class.fit-fits]="h.fixed_cost === true"
+                  [class.badge-warn]="h.fixed_cost === false"
+                  [class.fit-unverified]="h.fixed_cost === null"
+                  [title]="h.budget_rule">{{ h.billing_title }}</span>
+            <span class="badge"
+                  [class.badge-warn]="h.sovereignty === 'intermediary'">
+              {{ h.sovereignty }}</span>
+            <span class="badge" *ngFor="let w of h.workloads">
+              {{ w }}</span>
+          </div>
+          <p class="note">For: <span *ngFor="let c of h.categories;
+              let last = last">{{ categoryTitle(c) }}{{ last ? ''
+              : ' · ' }}</span></p>
+          <p class="note dim">Energy: {{ h.energy }}</p>
+          <ul class="note" *ngIf="h.caveats.length">
+            <li *ngFor="let c of h.caveats">{{ c }}</li>
+          </ul>
+          <div *ngFor="let w of h.workloads">
+            <p class="note"><strong>Set up for {{ w }}:</strong></p>
+            <ol class="note steps">
+              <li *ngFor="let st of h.setup[w] ?? []">{{ st }}</li>
+            </ol>
+          </div>
+          <p class="note dim">Checked {{ h.as_of }} —
+            <span *ngFor="let u of h.src.split(' ; ')">
+              <a [href]="u" target="_blank" rel="noopener">{{ u }}</a>
+            </span></p>
         </div>
       </section>
 
@@ -224,7 +300,28 @@ interface HostingOption {
            pinned as a fork under dausume/ (upstreams can relicense;
            a fork cannot be retroactively changed), plus the named
            not-pinned gaps. verified_at = last checked on GitHub. -->
-      <section *ngIf="pins.length">
+      <section *ngIf="pins.length || agentCategories.length">
+        <h2>Open-weight agents — by category</h2>
+        <div class="option" *ngFor="let c of agentCategories">
+          <div class="option-head"><strong>{{ c.title }}</strong></div>
+          <p class="note">{{ c.what }}</p>
+          <p class="note dim">Runs: {{ c.runs }}</p>
+          <p class="note" *ngIf="pinsOf(c.key).length">Pinned:
+            <span *ngFor="let p of pinsOf(c.key); let last = last">
+              {{ p.name }}{{ last ? '' : ' · ' }}</span></p>
+          <table class="link-table" *ngIf="modelsOf(c.key).length">
+            <tr><th>base model</th><th>framework</th><th>code</th>
+              <th>weights</th><th>verdict</th></tr>
+            <tr *ngFor="let m of modelsOf(c.key)"
+                [class.pin-dim]="!m.verdict.startsWith('usable')"
+                [title]="m.base ? 'base: ' + m.base : ''">
+              <td><a [href]="m.src.split(' ; ')[0]" target="_blank"
+                     rel="noopener">{{ m.name }}</a></td>
+              <td>{{ m.framework }}</td><td>{{ m.code }}</td>
+              <td>{{ m.weights }}</td><td>{{ m.verdict }}</td>
+            </tr>
+          </table>
+        </div>
         <h2>The pinned forks — software for self-hosting</h2>
         <p class="sub">
           Forks under <code>github.com/dausume/</code> are this
@@ -235,7 +332,8 @@ interface HostingOption {
         </p>
         <table class="link-table pins-table">
           <tr><th>pin</th><th>role</th><th>license</th>
-            <th>cpu</th><th>status</th><th>verified</th></tr>
+            <th>cpu</th><th>status</th><th>verified</th>
+            <th>category</th></tr>
           <tr *ngFor="let p of pins"
               [class.pin-dim]="p.status !== 'forked'"
               [title]="p.needed_for + (p.notes ? ' — ' + p.notes
@@ -251,6 +349,7 @@ interface HostingOption {
             <td [class.proven]="p.status === 'forked'">
               {{ p.status }}</td>
             <td>{{ p.verified_at }}</td>
+            <td>{{ categoryTitle(p.category || '') }}</td>
           </tr>
         </table>
         <p class="link-hint">{{ pinsHonesty }} Hover a row for
@@ -305,6 +404,7 @@ interface HostingOption {
       td.proven { font-weight: 600; } }
     .pins-table { display: block; overflow-x: auto; }
     .pin-dim { opacity: .55; }
+    .steps { padding-left: 1.4em; }
     .link-hint { font-size: .75rem;
       color: var(--text-on-card-muted); }
   `],
@@ -314,6 +414,9 @@ export class AiHostingComponent implements OnInit {
   buy: BuySection | null = null;
   pins: ForkPinRow[] = [];
   pinsHonesty = '';
+  agentHosts: AgentHostsSection | null = null;
+  agentCategories: AgentCategory[] = [];
+  robotModels: RobotModel[] = [];
   honesty = '';
   loading = true;
   loadError = '';
@@ -325,6 +428,7 @@ export class AiHostingComponent implements OnInit {
       + '(larger/faster models, audio & vision backends)',
     'gpu-dedicated': 'Dedicated GPU servers',
     'managed-endpoint': 'Managed endpoints (intermediaries)',
+    'gpu-prepaid': 'GPU jobs on prepaid credit',
   };
 
   constructor(private http: HttpClient,
@@ -349,6 +453,7 @@ export class AiHostingComponent implements OnInit {
     this.options = data.options;
     this.buy = data.buy ?? null;
     this.honesty = data.honesty ?? '';
+    this.agentHosts = data.agent_hosts ?? null;
     const forks: any = await firstValueFrom(this.http.get(
       `${this.polariService.getBackendBaseUrl()}`
       + '/api/appstore/ai-tools/fork-pins',
@@ -357,6 +462,8 @@ export class AiHostingComponent implements OnInit {
     if (forks?.ok) {
       this.pins = forks.pins;
       this.pinsHonesty = forks.honesty ?? '';
+      this.agentCategories = forks.categories ?? [];
+      this.robotModels = forks.robot_models ?? [];
     }
   }
 
@@ -364,6 +471,20 @@ export class AiHostingComponent implements OnInit {
     return (b.assembly?.checks ?? [])
       .map((c) => `${c.check}: ${c.verdict} (${c.detail})`)
       .join('\n');
+  }
+
+  categoryTitle(key: string): string {
+    const all = this.agentCategories.length ? this.agentCategories
+      : (this.agentHosts?.categories ?? []);
+    return all.find((c) => c.key === key)?.title ?? key;
+  }
+
+  pinsOf(key: string): ForkPinRow[] {
+    return this.pins.filter((p) => p.category === key);
+  }
+
+  modelsOf(key: string): RobotModel[] {
+    return this.robotModels.filter((m) => m.category === key);
   }
 
   kindsPresent(): string[] {

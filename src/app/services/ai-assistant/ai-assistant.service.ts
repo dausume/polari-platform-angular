@@ -47,7 +47,7 @@ export class AiAssistantService {
    *  A secret only ever arrives here from a HUMAN-typed field —
    *  never from an AI channel — and is never echoed back. */
   providerAction(body: {
-    action: 'select' | 'set_auth' | 'validate';
+    action: 'select' | 'set_auth' | 'validate' | 'models';
     provider: string;
     secret?: string;
     settings?: Record<string, unknown>;

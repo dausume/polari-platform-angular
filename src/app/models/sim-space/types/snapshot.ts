@@ -127,6 +127,11 @@ export interface SimSpaceCameraConfig {
   up?: [number, number, number];
   projection?: 'perspective' | 'orthographic';
   fov?: number;
+  /** mj-12: HORIZONTAL field of view (degrees). When set it wins over
+   *  `fov`: the vertical angle is derived from the live host aspect,
+   *  tan(v/2) = tan(h/2) / aspect, so the horizontal framing (an offline
+   *  render's, fitted on a horizontal sensor) holds on any screen. */
+  hfov?: number;
   /** Fixed cameras auto-fit the scene extent to the live host aspect
    *  by default (the authored pose is the desktop baseline; phones zoom
    *  out along the same view direction). 'off' pins the exact pose. */
@@ -189,9 +194,46 @@ export interface SimSpaceResolvedBinding {
 }
 
 /** Response shape of GET /api/simspace/{id}/snapshot. */
+/**
+ * mj-12: one camera of a render session, already in the VIEW frame (Y-up).
+ * `hfovDeg` is the offline render's horizontal field of view (a sensor of
+ * `sensorMm` fitted horizontally), so the viewer keeps the same framing.
+ */
+export interface SimSpaceRenderCamera {
+  name: string;
+  position: [number, number, number];
+  target: [number, number, number];
+  up: [number, number, number];
+  lensMm: number;
+  hfovDeg: number;
+}
+
+/** A camera-schedule entry: `camera` shows over [t0, t1); the last entry
+ *  also holds its own end (the offline job's rule). */
+export interface SimSpaceCameraScheduleEntry {
+  camera: string;
+  t0: number;
+  t1: number;
+}
+
+/** mj-12: a RenderSession bound to the run — its cameras + schedule. */
+export interface SimSpaceCameraSet {
+  session: string;
+  fps: number;
+  width: number;
+  height: number;
+  frame: string | null;
+  sensorMm: number;
+  cameras: SimSpaceRenderCamera[];
+  schedule: SimSpaceCameraScheduleEntry[];
+}
+
 export interface SimSpaceSnapshot {
   definition: SimSpaceDefinitionPayload;
   objects: SimSpaceObject[];
+  /** mj-12: render-session cameras bound to the active run ([] or absent
+   *  when none). */
+  cameraSets?: SimSpaceCameraSet[];
   connections: SimSpaceConnection[];
   /**
    * State Projections of kind `vector` — viz-only arrows derived from real

@@ -337,6 +337,23 @@
                [(ngModel)]="bindBaseUrl"
                [disabled]="bindBusy"
                placeholder="base_url, e.g. https://your-server:8080/v1" />
+        <!-- ai-11: a provider that loads no default model (Featherless)
+             needs one chosen: a Hugging Face id from its catalogue. -->
+        <ng-container *ngIf="bindNeedsModel(selected)">
+          <input class="bind-secret" type="text" list="bind-models"
+                 [(ngModel)]="bindModel" [disabled]="bindBusy"
+                 placeholder="model — a Hugging Face id, e.g. from the catalogue" />
+          <datalist id="bind-models">
+            <option *ngFor="let m of bindModels" [value]="m.id">
+              {{ m.model_class }} · {{ m.context_length }} ctx</option>
+          </datalist>
+          <button mat-stroked-button type="button" [disabled]="bindBusy"
+                  (click)="loadBindModels(selected)">
+            <mat-icon>list</mat-icon> Load the model catalogue
+          </button>
+          <span class="privacy-hint" *ngIf="bindModelsNote">
+            {{ bindModelsNote }}</span>
+        </ng-container>
         <input class="bind-secret" type="password"
                *ngIf="selected.hosting !== 'built-in'"
                [(ngModel)]="bindSecret"
@@ -345,7 +362,8 @@
 backend, never shown again; optional for your own servers)" />
         <button mat-flat-button color="primary"
                 [disabled]="bindBusy || (bindNeedsBaseUrl(selected)
-                            && !bindBaseUrl.trim())"
+                            && !bindBaseUrl.trim())
+                            || (bindNeedsModel(selected) && !bindModel.trim())"
                 (click)="bindTool(selected)">
           <mat-icon>link</mat-icon>
           {{ bindBusy ? 'Binding…'

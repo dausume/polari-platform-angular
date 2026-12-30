@@ -30,6 +30,12 @@ function vec3(v: unknown, fallback: [number, number, number]):
   return fallback;
 }
 
+/** Vertical fov (deg) that keeps a horizontal fov (deg) at an aspect. */
+export function verticalFovDeg(hfovDeg: number, aspect: number): number {
+  const h = (hfovDeg * Math.PI) / 180;
+  return (2 * Math.atan(Math.tan(h / 2) / Math.max(aspect || 1, 1e-3)) * 180) / Math.PI;
+}
+
 /** True when the config declares a usable explicit pose. */
 export function hasExplicitPose(cfg: SimSpaceCameraConfig | null | undefined):
     boolean {
@@ -65,7 +71,10 @@ export function applyCameraConfig(
   let position = vec3(cfg.position, [
     target[0] + 3, target[1] + 3, target[2] + 3,
   ]);
-  if (camera instanceof THREE.PerspectiveCamera && cfg.fov) {
+  if (camera instanceof THREE.PerspectiveCamera && cfg.hfov) {
+    camera.fov = verticalFovDeg(cfg.hfov, aspect ?? camera.aspect);
+    camera.updateProjectionMatrix();
+  } else if (camera instanceof THREE.PerspectiveCamera && cfg.fov) {
     camera.fov = cfg.fov;
     camera.updateProjectionMatrix();
   }
